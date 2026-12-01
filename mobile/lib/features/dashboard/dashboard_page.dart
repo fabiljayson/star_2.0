@@ -6,6 +6,7 @@ import '../../core/app_session.dart';
 import '../../features/logbook/logbook_repository.dart';
 import '../../theme.dart';
 import '../../widgets/common.dart';
+import '../logbook/procedure.dart';
 import '../marketplace/marketplace_page.dart';
 
 /// Post-sign-in home: payments-free summary + notifications preview.
@@ -36,8 +37,11 @@ class _DashboardPageState extends State<DashboardPage> {
 
   Future<_DashboardCounts> _load() async {
     final session = context.read<AppSession>();
-    final repo = LogbookRepository(session);
-    final procedures = await repo.list(mineOnly: true, pageSize: 100);
+    // Counters are clinical data, so the request is skipped entirely for an
+    // account that cannot read records (spec §6.5).
+    final procedures = session.user?.canAccessClinical == true
+        ? await LogbookRepository(session).list(mineOnly: true, pageSize: 100)
+        : const <Procedure>[];
     final counts = <String, int>{};
     for (final procedure in procedures) {
       counts[procedure.status] = (counts[procedure.status] ?? 0) + 1;
@@ -135,47 +139,49 @@ class _DashboardPageState extends State<DashboardPage> {
                     ],
                   ),
                 ),
-                const SizedBox(height: 16),
-                Text(
-                  'My surgical records',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                const SizedBox(height: 8),
-                counts.total == 0
-                    ? const EmptyView(
-                        icon: Icons.description_outlined,
-                        title: 'No records yet',
-                        subtitle: 'Create one from the Logbook tab.',
-                      )
-                    : GridView.count(
-                        crossAxisCount: 2,
-                        shrinkWrap: true,
-                        physics: const NeverScrollableScrollPhysics(),
-                        mainAxisSpacing: 12,
-                        crossAxisSpacing: 12,
-                        childAspectRatio: 1.9,
-                        children: [
-                          for (final entry in statuses.entries)
-                            StarGlass(
-                              padding: const EdgeInsets.all(12),
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    '${entry.value}',
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .headlineMedium
-                                        ?.copyWith(fontWeight: FontWeight.bold),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  StatusBadge(status: entry.key),
-                                ],
+                if (user?.canAccessClinical == true) ...[
+                  const SizedBox(height: 16),
+                  Text(
+                    'My surgical records',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: 8),
+                  counts.total == 0
+                      ? const EmptyView(
+                          icon: Icons.description_outlined,
+                          title: 'No records yet',
+                          subtitle: 'Create one from the Logbook tab.',
+                        )
+                      : GridView.count(
+                          crossAxisCount: 2,
+                          shrinkWrap: true,
+                          physics: const NeverScrollableScrollPhysics(),
+                          mainAxisSpacing: 12,
+                          crossAxisSpacing: 12,
+                          childAspectRatio: 1.9,
+                          children: [
+                            for (final entry in statuses.entries)
+                              StarGlass(
+                                padding: const EdgeInsets.all(12),
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      '${entry.value}',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .headlineMedium
+                                          ?.copyWith(fontWeight: FontWeight.bold),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    StatusBadge(status: entry.key),
+                                  ],
+                                ),
                               ),
-                            ),
-                        ],
-                      ),
+                          ],
+                        ),
+                ],
                 const SizedBox(height: 16),
                 ListTile(
                   leading: const Icon(Icons.notifications_outlined),

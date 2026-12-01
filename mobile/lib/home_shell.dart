@@ -33,9 +33,10 @@ class _HomeShellState extends State<HomeShell> {
     final hasOrdersAccess = user != null &&
         (user.isPlatformAdmin ||
             user.roleNames.any((role) => _buyerRoles.contains(role)));
+    final hasClinicalAccess = user?.canAccessClinical == true;
     final pages = <Widget>[
       const DashboardPage(),
-      const LogbookListPage(),
+      if (hasClinicalAccess) const LogbookListPage(),
       if (hasOrdersAccess) const OrdersPage(),
       const NotificationsPage(),
       const LegalCenterPage(),
@@ -46,11 +47,12 @@ class _HomeShellState extends State<HomeShell> {
         selectedIcon: Icon(Icons.dashboard),
         label: 'Home',
       ),
-      const NavigationDestination(
-        icon: Icon(Icons.description_outlined),
-        selectedIcon: Icon(Icons.description),
-        label: 'Logbook',
-      ),
+      if (hasClinicalAccess)
+        const NavigationDestination(
+          icon: Icon(Icons.description_outlined),
+          selectedIcon: Icon(Icons.description),
+          label: 'Logbook',
+        ),
       if (hasOrdersAccess)
         const NavigationDestination(
           icon: Icon(Icons.receipt_long_outlined),

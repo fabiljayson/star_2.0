@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import 'api_client.dart';
+import 'roles.dart';
 import 'session_store.dart';
 
 enum AuthPhase { restoring, signedOut, requiresMfa, signedIn }
@@ -31,6 +32,9 @@ class StarUser {
 
   List<String> get roleNames =>
       roles.map((role) => '${role['role']}').toList();
+
+  /// True when the account holds a role that may read clinical data.
+  bool get canAccessClinical => roleNames.any(clinicalRoles.contains);
 
   factory StarUser.fromJson(Map<String, dynamic> json) => StarUser(
         id: '${json['id']}',
