@@ -1,3 +1,5 @@
+import { CLINICAL_ROLES } from '../auth/roles'
+
 export type NavItem = {
   to: string
   label: string
@@ -11,16 +13,6 @@ export type NavItem = {
  * Items with `roles` only appear when the signed-in user holds one of them.
  * Grows milestone by milestone — never pre-register empty destinations.
  */
-const CLINICAL_ROLES = [
-  'independent_surgeon',
-  'trainee',
-  'supervisor',
-  'examiner',
-  'department_manager',
-  'institution_admin',
-  'platform_admin',
-]
-
 export const NAV_ITEMS: NavItem[] = [
   { to: '/dashboard', label: 'Dashboard', icon: '◈', end: true },
   { to: '/logbook', label: 'Logbook', icon: '◷', roles: CLINICAL_ROLES },
