@@ -134,34 +134,41 @@ export function DashboardPage() {
         </div>
       </header>
 
-      {isClinical && (
-        <section className="stat-grid" aria-label="Logbook summary">
-          <StatCard
-            label="My records"
-            value={mineQuery.data?.count ?? (mineQuery.isPending ? '—' : 0)}
-            hint="All statuses"
-            to="/logbook"
-          />
-          <StatCard
-            label="Approved"
-            value={approvedQuery.data?.count ?? (approvedQuery.isPending ? '—' : 0)}
-            hint="Your approved records"
-            to="/logbook?status=approved"
-          />
-          <StatCard
-            label="Awaiting review"
-            value={submittedQuery.data?.count ?? (submittedQuery.isPending ? '—' : 0)}
-            hint="Submitted records in scope"
-            to="/logbook?status=submitted"
-          />
-          <StatCard
-            label="Unread notifications"
-            value={unreadQuery.isPending ? '—' : unread}
-            hint="Review and correction updates"
-            to="/notifications"
-          />
-        </section>
-      )}
+      {/* Logbook counters are clinical data: platform admins and marketplace
+          accounts get only the notification counter. */}
+      <section
+        className="stat-grid"
+        aria-label={isClinical ? 'Logbook summary' : 'Notifications'}
+      >
+        {isClinical && (
+          <>
+            <StatCard
+              label="My records"
+              value={mineQuery.data?.count ?? (mineQuery.isPending ? '—' : 0)}
+              hint="All statuses"
+              to="/logbook"
+            />
+            <StatCard
+              label="Approved"
+              value={approvedQuery.data?.count ?? (approvedQuery.isPending ? '—' : 0)}
+              hint="Your approved records"
+              to="/logbook?status=approved"
+            />
+            <StatCard
+              label="Awaiting review"
+              value={submittedQuery.data?.count ?? (submittedQuery.isPending ? '—' : 0)}
+              hint="Submitted records in scope"
+              to="/logbook?status=submitted"
+            />
+          </>
+        )}
+        <StatCard
+          label="Unread notifications"
+          value={unreadQuery.isPending ? '—' : unread}
+          hint="Review and correction updates"
+          to="/notifications"
+        />
+      </section>
 
       {isClinical && (
         <div className="account-grid">
