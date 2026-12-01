@@ -75,13 +75,18 @@ medical record system.
 - Node.js 20+ and npm (needed from Milestone 6 onwards)
 - Git
 
+On Windows, see [docs/windows-dev-setup.md](docs/windows-dev-setup.md) for the
+full local setup, including the two `.env` files and the GTK runtime required
+for PDF reports.
+
 ---
 
 ## Quick start
 
 ```bash
-# 1. Environment file (edit the secrets for anything beyond local dev)
-cp .env.example .env
+# 1. Environment files (edit the secrets for anything beyond local dev)
+cp .env.example .env              # Docker Compose reads this one
+cp .env.example backend/.env      # Django reads this one
 
 # 2. Start PostgreSQL (port 5433)
 docker compose up -d
