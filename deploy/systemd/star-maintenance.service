@@ -1,0 +1,19 @@
+[Unit]
+Description=STAR recurring maintenance (order expiry, subscription expiry, report artifacts)
+Documentation=file:///srv/star/docs/deployment.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=star
+Group=star
+WorkingDirectory=/srv/star/backend
+Environment=DJANGO_SETTINGS_MODULE=config.settings.production
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+# Adjust to the real uv location when it is not installed system-wide
+# (for example /home/star/.local/bin/uv for a per-user install).
+ExecStart=/usr/local/bin/uv run python manage.py run_maintenance
+# A backlog alert or a failed deletion must reach an operator.
+StandardOutput=journal
+StandardError=journal

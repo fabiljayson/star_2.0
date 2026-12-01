@@ -1,7 +1,11 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import os
+import urllib.error
+import urllib.request
+import uuid
 from dataclasses import dataclass
 from pathlib import PurePosixPath
 
@@ -87,8 +91,145 @@ class MockTranscriptionProvider(BaseTranscriptionProvider):
         )
 
 
+# Audio container → MIME type sent to the provider, keyed by the canonical
+# kind detected from magic bytes (never from the client's declared type).
+_CONTENT_TYPE_BY_KIND = {
+    "wav": "audio/wav",
+    "ogg": "audio/ogg",
+    "webm": "audio/webm",
+    "mp3": "audio/mpeg",
+    "m4a": "audio/mp4",
+}
+
+
+def _multipart_body(
+    fields: dict[str, str], *, filename: str, data: bytes, content_type: str
+) -> tuple[bytes, str]:
+    """Encode one file plus scalar fields as multipart/form-data (stdlib only)."""
+    boundary = f"----star{uuid.uuid4().hex}"
+    chunks: list[bytes] = []
+    for name, value in fields.items():
+        chunks.append(
+            f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n'
+            f"{value}\r\n".encode()
+        )
+    chunks.append(
+        f'--{boundary}\r\nContent-Disposition: form-data; name="file"; '
+        f'filename="{filename}"\r\nContent-Type: {content_type}\r\n\r\n'.encode()
+    )
+    chunks.append(data)
+    chunks.append(f"\r\n--{boundary}--\r\n".encode())
+    return b"".join(chunks), boundary
+
+
+def _post_transcription(
+    url: str, *, api_key: str, body: bytes, content_type: str, timeout: int
+) -> dict:
+    """POST the recording and return the decoded JSON response.
+
+    Separate module-level function so tests can fake the provider without
+    opening a socket.
+    """
+    request = urllib.request.Request(
+        url,
+        data=body,
+        method="POST",
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": content_type,
+            "Accept": "application/json",
+            "User-Agent": "star-transcription/1.0",
+        },
+    )
+    with urllib.request.urlopen(request, timeout=timeout) as response:
+        return json.loads(response.read().decode("utf-8"))
+
+
+class OpenAICompatibleTranscriptionProvider(BaseTranscriptionProvider):
+    """Any service exposing the OpenAI audio-transcription contract.
+
+    `POST {TRANSCRIPTION_API_URL}/audio/transcriptions` with a multipart
+    recording returns `{"text": "..."}`. That covers hosted providers and
+    self-hosted Whisper servers alike, so the vendor stays a deployment
+    choice rather than a code change.
+
+    The recording is forwarded in memory and never written to storage.
+    """
+
+    name = "openai"
+
+    def transcribe(self, data: bytes, *, language: str, filename: str) -> TranscriptionResult:
+        api_url = (settings.TRANSCRIPTION_API_URL or "").rstrip("/")
+        api_key = settings.TRANSCRIPTION_API_KEY or ""
+        if not api_url or not api_key:
+            raise TranscriptionUnavailable(
+                "The transcription provider is not configured. "
+                "Set TRANSCRIPTION_API_URL and TRANSCRIPTION_API_KEY, "
+                "or continue typing manually."
+            )
+
+        kind = _detected_audio_kind(data[:16])
+        content_type = _CONTENT_TYPE_BY_KIND.get(kind or "", "application/octet-stream")
+        body, boundary = _multipart_body(
+            {
+                "model": settings.TRANSCRIPTION_MODEL,
+                "language": language,
+                "response_format": "json",
+            },
+            filename=PurePosixPath(filename).name or "dictation",
+            data=data,
+            content_type=content_type,
+        )
+
+        try:
+            payload = _post_transcription(
+                f"{api_url}/audio/transcriptions",
+                api_key=api_key,
+                body=body,
+                content_type=f"multipart/form-data; boundary={boundary}",
+                timeout=settings.TRANSCRIPTION_TIMEOUT_SECONDS,
+            )
+        except urllib.error.HTTPError as exc:
+            raise TranscriptionUnavailable(
+                f"The transcription provider rejected the recording (HTTP {exc.code}). "
+                "Your draft is untouched."
+            ) from None
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            raise TranscriptionUnavailable(
+                "The transcription provider could not be reached. "
+                f"Your draft is untouched. ({type(exc).__name__})"
+            ) from None
+        except (ValueError, UnicodeDecodeError):
+            raise TranscriptionUnavailable(
+                "The transcription provider returned an unreadable response. "
+                "Your draft is untouched."
+            ) from None
+
+        text = str(payload.get("text") or "").strip() if isinstance(payload, dict) else ""
+        if not text:
+            raise TranscriptionUnavailable(
+                "The transcription provider returned no text (silence or an "
+                "unsupported recording). Your draft is untouched."
+            )
+
+        try:
+            confidence = float(payload.get("confidence") or 0.0)
+        except (TypeError, ValueError):
+            confidence = 0.0
+
+        return TranscriptionResult(
+            text=text,
+            language=str(payload.get("language") or language),
+            provider=self.name,
+            simulated=False,
+            confidence=confidence,
+            uncertain=False,
+        )
+
+
 _PROVIDERS = {
     "mock": MockTranscriptionProvider,
+    "openai": OpenAICompatibleTranscriptionProvider,
 }
 
 
