@@ -1,6 +1,8 @@
 import { lazy, Suspense, type ReactNode } from 'react'
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { ProtectedRoute } from './auth/ProtectedRoute'
+import { RoleGate } from './auth/RoleGate'
+import { CLINICAL_ROLES, REPORT_ROLES } from './auth/roles'
 import { useAuth } from './auth/context'
 import { Spinner } from './components/Spinner'
 import { AppShell } from './layout/AppShell'
@@ -79,6 +81,15 @@ function LandingRoute() {
   return <LandingPage />
 }
 
+// ── Workspace guards (nav hides the section; the screen re-checks a direct URL) ──
+function Clinical({ children }: { children: ReactNode }) {
+  return <RoleGate roles={CLINICAL_ROLES}>{children}</RoleGate>
+}
+
+function Reporting({ children }: { children: ReactNode }) {
+  return <RoleGate roles={REPORT_ROLES}>{children}</RoleGate>
+}
+
 function ScreenFallback() {
   return (
     <div className="page-loading" role="status">
@@ -154,21 +165,21 @@ export default function App() {
           <Route path="/dashboard" element={<DashboardPage />} />
           <Route path="/account" element={<AccountPage />} />
           <Route path="/notifications" element={<NotificationCenter />} />
-          <Route path="/training" element={<PlacementListPage />} />
-          <Route path="/training/placements/new" element={<PlacementCreatePage />} />
-          <Route path="/training/placements/:id" element={<PlacementDetailPage />} />
-          <Route path="/training/competencies" element={<CompetencyCatalogPage />} />
-          <Route path="/training/competencies/:id" element={<CompetencyDetailPage />} />
-          <Route path="/training/assessments" element={<AssessmentListPage />} />
-          <Route path="/training/assessments/new" element={<AssessmentCreatePage />} />
-          <Route path="/training/assessments/:id" element={<AssessmentDetailPage />} />
+          <Route path="/training" element={<Clinical><PlacementListPage /></Clinical>} />
+          <Route path="/training/placements/new" element={<Clinical><PlacementCreatePage /></Clinical>} />
+          <Route path="/training/placements/:id" element={<Clinical><PlacementDetailPage /></Clinical>} />
+          <Route path="/training/competencies" element={<Clinical><CompetencyCatalogPage /></Clinical>} />
+          <Route path="/training/competencies/:id" element={<Clinical><CompetencyDetailPage /></Clinical>} />
+          <Route path="/training/assessments" element={<Clinical><AssessmentListPage /></Clinical>} />
+          <Route path="/training/assessments/new" element={<Clinical><AssessmentCreatePage /></Clinical>} />
+          <Route path="/training/assessments/:id" element={<Clinical><AssessmentDetailPage /></Clinical>} />
           <Route path="/institution" element={<InstitutionAdminPage />} />
           <Route path="/supplier" element={<SupplierWorkspacePage />} />
           <Route path="/admin" element={<PlatformAdminPage />} />
-          <Route path="/logbook" element={<LogbookListPage />} />
-          <Route path="/logbook/new" element={<ProcedureCreatePage />} />
-          <Route path="/logbook/:id" element={<ProcedureDetailPage />} />
-          <Route path="/reports" element={<ReportsPage />} />
+          <Route path="/logbook" element={<Clinical><LogbookListPage /></Clinical>} />
+          <Route path="/logbook/new" element={<Clinical><ProcedureCreatePage /></Clinical>} />
+          <Route path="/logbook/:id" element={<Clinical><ProcedureDetailPage /></Clinical>} />
+          <Route path="/reports" element={<Reporting><ReportsPage /></Reporting>} />
           <Route path="/marketplace" element={<CatalogPage />} />
           <Route path="/marketplace/subscription" element={<SubscriptionPage />} />
           <Route path="/marketplace/products/:id" element={<ProductDetailPage />} />

@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/app_session.dart';
 import '../../theme.dart';
+import '../../widgets/access_denied_view.dart';
 import '../../widgets/common.dart';
 import 'procedure.dart';
 import 'procedure_create_page.dart';
@@ -23,7 +24,10 @@ class _LogbookListPageState extends State<LogbookListPage> {
   @override
   void initState() {
     super.initState();
-    _future = _load();
+    final user = context.read<AppSession>().user;
+    _future = user?.canAccessClinical == true
+        ? _load()
+        : Future.value(const <Procedure>[]);
   }
 
   void _reload() => setState(() => _future = _load());
@@ -51,6 +55,13 @@ class _LogbookListPageState extends State<LogbookListPage> {
   @override
   Widget build(BuildContext context) {
     const statuses = ['', 'draft', 'submitted', 'approved', 'returned', 'archived'];
+    final user = context.watch<AppSession>().user;
+    if (user?.canAccessClinical != true) {
+      return const Scaffold(
+        appBar: AppBar(title: Text('Logbook')),
+        body: AccessDeniedView(),
+      );
+    }
     return Scaffold(
       appBar: AppBar(
         title: const Text('Logbook'),

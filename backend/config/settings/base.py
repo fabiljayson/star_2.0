@@ -226,9 +226,27 @@ MAILERS = {
 
 
 # ── Uploads / integrations ─────────────────────────────────────────────
+# Private clinical files (attachments, dispute evidence) live outside the web
+# root. "local" is the development default; "s3" targets any S3-compatible
+# object store in production. Neither path ever exposes a public URL.
+PRIVATE_STORAGE_BACKEND = os.environ.get("PRIVATE_STORAGE_BACKEND", "local")
 PRIVATE_MEDIA_ROOT = Path(
     os.environ.get("PRIVATE_MEDIA_ROOT") or BASE_DIR / "private_media"
 )
+PRIVATE_STORAGE_S3_BUCKET = os.environ.get("PRIVATE_STORAGE_S3_BUCKET", "")
+PRIVATE_STORAGE_S3_PREFIX = os.environ.get("PRIVATE_STORAGE_S3_PREFIX", "private")
+PRIVATE_STORAGE_S3_REGION = os.environ.get("PRIVATE_STORAGE_S3_REGION", "")
+PRIVATE_STORAGE_S3_ENDPOINT_URL = os.environ.get(
+    "PRIVATE_STORAGE_S3_ENDPOINT_URL", ""
+)
+PRIVATE_STORAGE_S3_ACCESS_KEY = os.environ.get(
+    "PRIVATE_STORAGE_S3_ACCESS_KEY", ""
+)
+PRIVATE_STORAGE_S3_SECRET_KEY = os.environ.get(
+    "PRIVATE_STORAGE_S3_SECRET_KEY", ""
+)
+# Provider credentials are omitted on purpose when the instance uses an IAM
+# role (EC2/ECS) so the SDK resolves them from the environment.
 ATTACHMENT_MAX_SIZE_MB = env_int("ATTACHMENT_MAX_SIZE_MB", 10)
 ATTACHMENT_ALLOWED_EXTENSIONS = [
     ext.strip().lower()
@@ -247,6 +265,14 @@ PAYMENT_PENDING_TTL_HOURS = env_int("PAYMENT_PENDING_TTL_HOURS", 24)
 PAYMENTS_ACCEPT_MOCK = env_bool("PAYMENTS_ACCEPT_MOCK", True)
 TRANSCRIPTION_PROVIDER = os.environ.get("TRANSCRIPTION_PROVIDER", "mock")
 TRANSCRIPTION_MOCK_FAILURE = env_bool("TRANSCRIPTION_MOCK_FAILURE", False)
+# Any OpenAI-compatible audio-transcription endpoint (hosted Whisper, Groq,
+# a self-hosted faster-whisper server, …). Only read by the "openai" provider.
+TRANSCRIPTION_API_URL = os.environ.get(
+    "TRANSCRIPTION_API_URL", "https://api.openai.com/v1"
+)
+TRANSCRIPTION_API_KEY = os.environ.get("TRANSCRIPTION_API_KEY", "")
+TRANSCRIPTION_MODEL = os.environ.get("TRANSCRIPTION_MODEL", "whisper-1")
+TRANSCRIPTION_TIMEOUT_SECONDS = env_int("TRANSCRIPTION_TIMEOUT_SECONDS", 30)
 TRANSCRIPTION_LANGUAGES = [
     lang.strip().lower()
     for lang in os.environ.get("TRANSCRIPTION_LANGUAGES", "en,fr").split(",")

@@ -73,4 +73,38 @@ describe('DashboardPage', () => {
       '/logbook/new',
     )
   })
+
+  it('shows a platform admin the notification counter but no clinical totals', async () => {
+    const fetcher = stubFetch()
+    storeRefreshToken('refresh-1')
+    fetcher.on('/users/me/', () =>
+      jsonResponse(
+        makeUser({
+          first_name: 'Pat',
+          full_name: 'Pat Admin',
+          is_platform_admin: true,
+          roles: [
+            {
+              id: 'role-12',
+              role: 'platform_admin',
+              institution: null,
+              institution_name: null,
+              department: null,
+              department_name: null,
+              is_active: true,
+            },
+          ],
+        }),
+      ),
+    )
+    registerDashboard(fetcher)
+
+    renderPage(<DashboardPage />, { route: '/dashboard' })
+
+    expect(await screen.findByText('Welcome back, Pat')).toBeInTheDocument()
+    expect(await screen.findByText('Unread notifications')).toBeInTheDocument()
+    expect(screen.queryByText('My records')).not.toBeInTheDocument()
+    expect(screen.queryByText('Awaiting review')).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'New surgical record' })).not.toBeInTheDocument()
+  })
 })

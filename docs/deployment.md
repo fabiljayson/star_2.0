@@ -21,7 +21,7 @@ balancer — nothing in this guide presumes a specific cloud.
 - [3. Database](#3-database)
 - [4. Application server](#4-application-server)
 - [5. HTTPS reverse proxy](#5-https-reverse-proxy)
-- [6. Scheduled commands (cron)](#6-scheduled-commands-cron)
+- [6. Scheduled maintenance](#6-scheduled-maintenance)
 - [7. Go-live checklist](#7-go-live-checklist)
 - [8. Monitoring and recovery](#8-monitoring-and-recovery)
 - [Mock integrations you must swap](#mock-integrations-you-must-swap)
@@ -69,7 +69,13 @@ before the first boot:
 | `REQUIRE_EMAIL_VERIFICATION` | `true` | Sends verification links on registration. |
 | `REQUIRE_MFA_FOR_PLATFORM_ADMINS` | `true` (recommended) | Platform admins must enrol TOTP before privileged actions. |
 | `FRONTEND_URL` | `https://star.example.org` | Used in verification / password-reset links. |
-| `PRIVATE_MEDIA_ROOT` | `/srv/media` | Clinical attachments outside any web-served path. |
+| `PRIVATE_MEDIA_ROOT` | `/srv/media` | Clinical attachments outside any web-served path (local backend only). |
+| `PRIVATE_STORAGE_BACKEND` | `s3` | Durable private storage for attachments and dispute evidence. `local` keeps them on the host and is lost on redeploy. |
+| `PRIVATE_STORAGE_S3_BUCKET` | e.g. `star-private` | Bucket must be private (no public-read policy, block public access on). |
+| `PRIVATE_STORAGE_S3_REGION` / `_ENDPOINT_URL` | region, or the S3-compatible endpoint | Omit the endpoint for AWS S3; set it for MinIO, R2, Wasabi, etc. |
+| `PRIVATE_STORAGE_S3_ACCESS_KEY` / `_SECRET_KEY` | dedicated key | Omit both when the instance uses an IAM role. |
+| `TRANSCRIPTION_PROVIDER` | `openai` | `mock` returns labelled simulated text; `openai` calls a real audio-transcription API. |
+| `TRANSCRIPTION_API_URL` / `_API_KEY` / `_MODEL` | provider endpoint, key, model | Any OpenAI-compatible `/audio/transcriptions` service. Missing key = 503, never a silent mock. |
 | `SECURE_HSTS_SECONDS` | `31536000` | Start with `86400` only if pre-existing domains share the host. |
 
 Full reference with comments lives in `.env.example`.
@@ -84,9 +90,10 @@ administrator is created (use `createsuperuser` instead).
 
 Two constraints make this a demo topology, not production:
 
-- The backend filesystem is ephemeral, so `PRIVATE_MEDIA_ROOT` is not durable
-  and clinical attachments are lost on redeploy. Use the single-host layout
-  above when files must survive.
+- The backend filesystem is ephemeral, so the `local` private-storage
+  backend is not durable and clinical attachments are lost on redeploy. Use
+  `PRIVATE_STORAGE_BACKEND=s3` or the single-host layout above when files must
+  survive.
 - `seed_legal` creates agreements in **draft**; they must still be reviewed and
   published by an administrator, and legal review remains mandatory.
 
@@ -217,23 +224,33 @@ Caddy alternative: `star.example.org { reverse_proxy 127.0.0.1:8002 }`
 The web frontend (`web/`) is a static Vite build; `npm run build` and host
 `web/dist/` on the same domain (or its own) — it only ever talks to `/api/v1/`.
 
-## 6. Scheduled commands (cron)
+## 6. Scheduled maintenance
 
-The order-expiry command is mandatory; the housekeeping tasks keep storage and
-subscription state bounded:
+The order-expiry task is mandatory: without it, abandoned checkouts reserve
+inventory forever. All three housekeeping tasks — order expiry, seller
+subscription expiry and expired report artifacts — run through one entry point,
+`manage.py run_maintenance`. It runs every task even when one fails, then exits
+non-zero so a supervisor or an alerting wrapper notices.
+
+Systemd units are committed in `deploy/systemd/`:
+
+```bash
+sudo install -m 644 deploy/systemd/star-maintenance.service /etc/systemd/system/
+sudo install -m 644 deploy/systemd/star-maintenance.timer   /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now star-maintenance.timer
+systemctl list-timers star-maintenance.timer
+journalctl -u star-maintenance.service --since today   # one run's output
+```
+
+Adjust `User=`, `WorkingDirectory=` and the `uv` path in the unit to the real
+host layout. A failed unit is visible in `systemctl --failed`; for alerting they
+are also a good `OnFailure=` or healthchecks.io ping target.
+
+Cron equivalent if systemd is not available:
 
 ```cron
-# Cancel unpaid orders past their TTL (PAYMENT_PENDING_TTL_HOURS) and restock.
-# Without it, abandoned checkouts reserve inventory forever.
-0 * * * * cd /srv/star/backend && DJANGO_SETTINGS_MODULE=config.settings.production uv run python manage.py expire_marketplace_orders >> /srv/star/cron.log 2>&1
-15 * * * * cd /srv/star/backend && DJANGO_SETTINGS_MODULE=config.settings.production uv run python manage.py expire_marketplace_subscriptions >> /srv/star/cron.log 2>&1
-# Delete private report artifacts once REPORT_ARTIFACT_TTL_HOURS elapses.
-# Downloads already return 410 after expiry; this reclaims the bytes and row.
-# Exits non-zero on a failed deletion or an expired backlog above
-# REPORT_RETENTION_BACKLOG_ALERT (default 100). Output is redirected here,
-# so wrap it in a healthchecks.io check or another non-zero-exit alerter
-# rather than relying on cron MAILTO.
-30 3 * * * cd /srv/star/backend && DJANGO_SETTINGS_MODULE=config.settings.production uv run python manage.py purge_expired_reports >> /srv/star/cron.log 2>&1
+0 * * * * cd /srv/star/backend && DJANGO_SETTINGS_MODULE=config.settings.production uv run python manage.py run_maintenance >> /srv/star/cron.log 2>&1
 ```
 
 ## 7. Go-live checklist
@@ -246,11 +263,17 @@ subscription state bounded:
 - [ ] Upload a PDF attachment, download it again, confirm `Cache-Control: private, no-store`
 - [ ] Sandbox payment webhook returns **400** (“Mock payments are disabled…”)
       because `PAYMENTS_ACCEPT_MOCK=False` in production
-- [ ] `expire_marketplace_orders` cron entry installed (fake a stale order first)
-- [ ] `expire_marketplace_subscriptions` cron entry installed
-- [ ] `purge_expired_reports` cron entry installed; request a report, expire it,
-      confirm the artifact file and row are gone after the next run, and verify
-      a non-zero exit reaches an operator (test with `--max-backlog 0`)
+- [ ] `star-maintenance.timer` enabled and `systemctl list-timers` shows it
+- [ ] One manual `manage.py run_maintenance` run leaves `systemctl --failed`
+      clean (fake a stale order first; expect it cancelled and restocked)
+- [ ] Expired report artifacts disappear on the next run, and a deliberate
+      failure exits non-zero and reaches an operator
+- [ ] Private storage: upload an attachment and a dispute evidence file, confirm
+      both land in the configured bucket and that `GET` on the object without
+      credentials is denied
+- [ ] Transcription: with a real provider configured, dictate once and confirm
+      the returned text is not flagged `simulated`; with the key removed, confirm
+      a 503 and an untouched draft
 - [ ] Policy Center: `seed_legal` drafts reviewed by legal counsel, operator
       placeholders (`[[Operator name — to be supplied]]`, contact e-mail,
       liability limits) replaced before any publication
@@ -292,7 +315,7 @@ subscription state bounded:
 | Component | Today | Before real use |
 |---|---|---|
 | Payments | `PAYMENT_PROVIDER=sandbox`: signed mock webhook | Contract a real PSP; implement its provider in `apps/marketplace/payments.py` (same webhook-verification pattern: signature over canonical JSON, idempotence, amount/currency checks). Keep `PAYMENTS_ACCEPT_MOCK=False` in production. |
-| Transcription | `TRANSCRIPTION_PROVIDER=mock`: deterministic en/fr text, banner `SIMULATED`, audio deleted after validation | Contract a speech-to-text service; implement the same provider interface (`apps/logbook/transcription.py`). Audio retention rules: nothing is ever persisted today; build the retention policy WITH your DPO. |
+| Transcription | `TRANSCRIPTION_PROVIDER=openai` (OpenAI-compatible endpoint) is implemented; `mock` remains for offline development and returns labelled simulated text | Point `TRANSCRIPTION_API_URL`/`_API_KEY`/`_MODEL` at your chosen service and check the provider's data-retention terms. Audio is forwarded in memory and never persisted by STAR; build the retention policy WITH your DPO. |
 | Email | `.env.example` wires an SMTP block already (`EMAIL_*` keys are consolidated in `MAILERS` — see README troubleshooting). It is used for verification and password-reset mail; notification email is **not implemented** — the preference centre exposes in-app delivery only. | Point at a real SMTP relay; verify from-address SPF/DKIM; hosting provider stuffs e-mail, so use a transactional service. Notification email needs its own delivery implementation before the channel is offered. |
 
 **Updating:** pull code → `uv pip install -e .` → `migrate` → `collectstatic`

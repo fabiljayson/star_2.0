@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../core/api_client.dart';
 import '../../core/app_session.dart';
 import '../../theme.dart';
+import '../../widgets/access_denied_view.dart';
 import '../../widgets/common.dart';
 import 'procedure.dart';
 
@@ -25,7 +26,11 @@ class _ProcedureDetailPageState extends State<ProcedureDetailPage> {
   @override
   void initState() {
     super.initState();
-    _load();
+    if (context.read<AppSession>().user?.canAccessClinical == true) {
+      _load();
+    } else {
+      _loading = false;
+    }
   }
 
   Future<void> _load() async {
@@ -98,6 +103,12 @@ class _ProcedureDetailPageState extends State<ProcedureDetailPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (context.watch<AppSession>().user?.canAccessClinical != true) {
+      return const Scaffold(
+        appBar: AppBar(title: Text('Record')),
+        body: AccessDeniedView(),
+      );
+    }
     final procedure = _procedure;
     final canSubmit = procedure != null &&
         (procedure.status == 'draft' || procedure.status == 'returned');

@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../core/api_client.dart';
 import '../../core/app_session.dart';
 import '../../theme.dart';
+import '../../widgets/access_denied_view.dart';
 import '../../widgets/common.dart';
 import 'logbook_repository.dart';
 import 'procedure.dart';
@@ -121,6 +122,12 @@ class _ProcedureCreatePageState extends State<ProcedureCreatePage> {
 
   @override
   Widget build(BuildContext context) {
+    if (context.watch<AppSession>().user?.canAccessClinical != true) {
+      return const Scaffold(
+        appBar: AppBar(title: Text('New surgical record')),
+        body: AccessDeniedView(),
+      );
+    }
     return Scaffold(
       appBar: AppBar(title: const Text('New surgical record')),
       body: Form(

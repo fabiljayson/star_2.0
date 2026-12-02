@@ -5,8 +5,9 @@ import secrets
 from pathlib import PurePosixPath
 
 from django.conf import settings
+from django.core.exceptions import ImproperlyConfigured
 from django.core.files.base import ContentFile
-from django.core.files.storage import FileSystemStorage
+from django.core.files.storage import FileSystemStorage, Storage
 from rest_framework import exceptions
 
 # Magic-byte signatures → canonical kind. Filenames and client MIME types are
@@ -47,7 +48,59 @@ class PrivateMediaStorage(FileSystemStorage):
         raise ValueError("Private clinical files are not accessible via a URL.")
 
 
-private_storage = PrivateMediaStorage()
+def build_private_storage() -> Storage:
+    """Resolve the private-file backend once, at import time.
+
+    ``local`` keeps files under ``PRIVATE_MEDIA_ROOT`` (development and
+    single-host installs). ``s3`` targets any S3-compatible bucket so
+    attachments and dispute evidence survive redeploys and backups are
+    handled by the object store. Neither backend serves a public URL.
+    """
+    backend = getattr(settings, "PRIVATE_STORAGE_BACKEND", "local")
+    if backend == "local":
+        return PrivateMediaStorage()
+    if backend != "s3":
+        raise ImproperlyConfigured(
+            f"Unknown PRIVATE_STORAGE_BACKEND '{backend}'. Use 'local' or 's3'."
+        )
+
+    try:
+        from storages.backends.s3 import S3Storage
+    except ImportError as exc:  # pragma: no cover - deployment misconfiguration
+        raise ImproperlyConfigured(
+            "PRIVATE_STORAGE_BACKEND=s3 requires the 'django-storages[s3]' package."
+        ) from exc
+
+    class PrivateS3Storage(S3Storage):
+        """Object storage for clinical files; no public or presigned URL."""
+
+        def url(self, name) -> str:
+            raise ValueError("Private clinical files are not accessible via a URL.")
+
+    bucket = settings.PRIVATE_STORAGE_S3_BUCKET
+    if not bucket:
+        raise ImproperlyConfigured(
+            "Set PRIVATE_STORAGE_S3_BUCKET when PRIVATE_STORAGE_BACKEND=s3."
+        )
+
+    options: dict = {
+        "bucket_name": bucket,
+        "location": settings.PRIVATE_STORAGE_S3_PREFIX,
+        "file_overwrite": False,
+        "querystring_auth": True,
+        "object_parameters": {"ContentDisposition": "attachment"},
+    }
+    if settings.PRIVATE_STORAGE_S3_REGION:
+        options["region_name"] = settings.PRIVATE_STORAGE_S3_REGION
+    if settings.PRIVATE_STORAGE_S3_ENDPOINT_URL:
+        options["endpoint_url"] = settings.PRIVATE_STORAGE_S3_ENDPOINT_URL
+    if settings.PRIVATE_STORAGE_S3_ACCESS_KEY:
+        options["access_key"] = settings.PRIVATE_STORAGE_S3_ACCESS_KEY
+        options["secret_key"] = settings.PRIVATE_STORAGE_S3_SECRET_KEY
+    return PrivateS3Storage(**options)
+
+
+private_storage = build_private_storage()
 
 
 def _detected_kind(head: bytes, extension: str) -> str:

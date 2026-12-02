@@ -1,3 +1,4 @@
+import urllib.error
 from types import SimpleNamespace
 
 import pytest
@@ -7,6 +8,7 @@ from django.test import override_settings
 from apps.accounts.models import UserRole
 from apps.accounts.tests.factories import RoleAssignmentFactory, UserFactory
 from apps.core.models import AuditEvent
+from apps.logbook import transcription
 from apps.logbook.tests.factories import SurgicalProcedureFactory
 from apps.logbook.tests.helpers import error_details
 from apps.organizations.tests.factories import InstitutionFactory
@@ -150,6 +152,90 @@ class TestTranscriptionValidation:
         response = _post(client, world.procedure, {"audio": wav_bytes()})
         assert response.status_code == 400
         assert "audio" in error_details(response)
+
+
+class TestRealTranscriptionProvider:
+    """The `openai` provider, exercised without touching the network."""
+
+    @pytest.fixture(autouse=True)
+    def provider(self, settings):
+        settings.TRANSCRIPTION_PROVIDER = "openai"
+        settings.TRANSCRIPTION_API_URL = "https://stt.example.test/v1"
+        settings.TRANSCRIPTION_API_KEY = "test-key"
+        settings.TRANSCRIPTION_MODEL = "whisper-small"
+
+    def test_transcript_is_returned_unflagged(self, client_factory, world, monkeypatch):
+        calls: dict = {}
+
+        def fake_post(url, *, api_key, body, content_type, timeout):
+            calls.update(
+                url=url,
+                api_key=api_key,
+                body=body,
+                content_type=content_type,
+                timeout=timeout,
+            )
+            return {"text": "  Operative note from dictation.  ", "language": "en"}
+
+        monkeypatch.setattr(transcription, "_post_transcription", fake_post)
+        client = client_factory(world.trainee)
+        response = _post(client, world.procedure, {"audio": wav_bytes(), "language": "en"})
+
+        assert response.status_code == 200, response.data
+        assert response.data["simulated"] is False
+        assert response.data["uncertain"] is False
+        assert response.data["provider"] == "openai"
+        assert response.data["text"] == "Operative note from dictation."
+        assert calls["url"] == "https://stt.example.test/v1/audio/transcriptions"
+        assert calls["api_key"] == "test-key"
+        assert b"whisper-small" in calls["body"]
+        assert b"name=\"language\"" in calls["body"]
+        # The MIME type comes from the verified magic bytes, not the filename.
+        assert b"audio/wav" in calls["body"]
+
+    def test_provider_http_error_is_a_503(self, client_factory, world, monkeypatch):
+        def boom(*args, **kwargs):
+            raise urllib.error.HTTPError(
+                "https://stt.example.test/v1/audio/transcriptions",
+                500,
+                "server error",
+                None,
+                None,
+            )
+
+        monkeypatch.setattr(transcription, "_post_transcription", boom)
+        client = client_factory(world.trainee)
+        response = _post(client, world.procedure, {"audio": wav_bytes()})
+        assert response.status_code == 503
+        assert response.data["error"]["code"] == "transcription_unavailable"
+
+    def test_missing_key_never_falls_back_to_mock(self, client_factory, world, settings):
+        settings.TRANSCRIPTION_API_KEY = ""
+        client = client_factory(world.trainee)
+        response = _post(client, world.procedure, {"audio": wav_bytes()})
+        assert response.status_code == 503
+        assert response.data["error"]["code"] == "transcription_unavailable"
+        # The envelope keeps a generic message; the actionable reason is in details.
+        assert "not configured" in str(response.data["error"]["details"])
+
+    def test_empty_transcript_is_a_503(self, client_factory, world, monkeypatch):
+        monkeypatch.setattr(
+            transcription, "_post_transcription", lambda *a, **k: {"text": "   "}
+        )
+        client = client_factory(world.trainee)
+        response = _post(client, world.procedure, {"audio": wav_bytes()})
+        assert response.status_code == 503
+        assert response.data["error"]["code"] == "transcription_unavailable"
+
+    def test_audio_is_not_persisted(self, client_factory, world, monkeypatch, tmp_path, settings):
+        settings.PRIVATE_MEDIA_ROOT = tmp_path
+        monkeypatch.setattr(
+            transcription, "_post_transcription", lambda *a, **k: {"text": "Note."}
+        )
+        client = client_factory(world.trainee)
+        response = _post(client, world.procedure, {"audio": wav_bytes()})
+        assert response.status_code == 200
+        assert list(tmp_path.rglob("*")) == []
 
 
 class TestTranscriptionFailureScenarioH:
