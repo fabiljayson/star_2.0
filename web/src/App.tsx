@@ -12,6 +12,7 @@ import { NotFoundPage } from './pages/NotFoundPage'
 // ── Lazy-loaded screens (one chunk per route entry) ──
 const AccountPage = lazy(() => import('./pages/AccountPage').then((m) => ({ default: m.AccountPage })))
 const DashboardPage = lazy(() => import('./pages/DashboardPage').then((m) => ({ default: m.DashboardPage })))
+const AnalyticsDashboardPage = lazy(() => import('./pages/analytics/AnalyticsDashboardPage').then((m) => ({ default: m.AnalyticsDashboardPage })))
 const InstitutionAdminPage = lazy(() => import('./pages/institution/InstitutionAdminPage').then((m) => ({ default: m.InstitutionAdminPage })))
 const PlatformAdminPage = lazy(() => import('./pages/admin/PlatformAdminPage').then((m) => ({ default: m.PlatformAdminPage })))
 const SupplierWorkspacePage = lazy(() => import('./pages/supplier/SupplierWorkspacePage').then((m) => ({ default: m.SupplierWorkspacePage })))
@@ -163,6 +164,7 @@ export default function App() {
           }
         >
           <Route path="/dashboard" element={<DashboardPage />} />
+          <Route path="/analytics" element={<Clinical><AnalyticsDashboardPage /></Clinical>} />
           <Route path="/account" element={<AccountPage />} />
           <Route path="/notifications" element={<NotificationCenter />} />
           <Route path="/training" element={<Clinical><PlacementListPage /></Clinical>} />

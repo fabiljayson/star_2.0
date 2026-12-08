@@ -40,6 +40,9 @@ export function ProcedureCreatePage() {
   const [procedureDate, setProcedureDate] = useState(todayIsoDate())
   const [category, setCategory] = useState<string>('elective')
   const [procedureName, setProcedureName] = useState('')
+  const [operatingRoom, setOperatingRoom] = useState('')
+  const [preoperativeDiagnosis, setPreoperativeDiagnosis] = useState('')
+  const [procedurePerformed, setProcedurePerformed] = useState('')
   const [indication, setIndication] = useState('')
   const [summary, setSummary] = useState('')
   const [complications, setComplications] = useState('')
@@ -96,6 +99,9 @@ export function ProcedureCreatePage() {
       procedure_date: procedureDate,
       category,
       procedure_name: procedureName.trim(),
+      operating_room: operatingRoom,
+      preoperative_diagnosis: preoperativeDiagnosis,
+      procedure_performed: procedurePerformed,
       indication,
       summary,
       complications,
@@ -257,6 +263,33 @@ export function ProcedureCreatePage() {
         </Card>
 
         <Card title="Clinical notes">
+          <div className="form-grid">
+            <TextField
+              label="Operating room"
+              name="operating_room"
+              value={operatingRoom}
+              placeholder="e.g. OR-2"
+              onChange={(event) => setOperatingRoom(event.target.value)}
+            />
+          </div>
+          <label className="field">
+            <span className="field__label">Preoperative diagnosis</span>
+            <textarea
+              className="field__control"
+              rows={3}
+              value={preoperativeDiagnosis}
+              onChange={(event) => setPreoperativeDiagnosis(event.target.value)}
+            />
+          </label>
+          <label className="field">
+            <span className="field__label">Procedure performed</span>
+            <textarea
+              className="field__control"
+              rows={3}
+              value={procedurePerformed}
+              onChange={(event) => setProcedurePerformed(event.target.value)}
+            />
+          </label>
           <label className="field">
             <span className="field__label">Indication</span>
             <textarea

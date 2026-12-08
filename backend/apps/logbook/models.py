@@ -13,6 +13,9 @@ from .uploads import private_storage
 # Fields snapshotted into every ProcedureNoteVersion.
 NOTE_SNAPSHOT_FIELDS = (
     "procedure_name",
+    "operating_room",
+    "preoperative_diagnosis",
+    "procedure_performed",
     "indication",
     "summary",
     "complications",
@@ -151,6 +154,9 @@ class SurgicalProcedure(UUIDModel, TimeStampedModel):
         max_length=20, choices=Category.choices, default=Category.ELECTIVE
     )
     procedure_name = models.CharField(max_length=200)
+    operating_room = models.CharField(max_length=120, blank=True)
+    preoperative_diagnosis = models.TextField(blank=True)
+    procedure_performed = models.TextField(blank=True)
     indication = models.TextField(blank=True)
     summary = models.TextField(blank=True)
     complications = models.TextField(blank=True)
@@ -159,6 +165,18 @@ class SurgicalProcedure(UUIDModel, TimeStampedModel):
     author = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="authored_procedures"
     )
+    is_flagged = models.BooleanField(default=False, db_index=True)
+    flag_reason = models.TextField(blank=True)
+    flag_resolution = models.TextField(blank=True)
+    flagged_at = models.DateTimeField(null=True, blank=True)
+    flagged_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="flagged_procedures",
+    )
+    flag_resolved_at = models.DateTimeField(null=True, blank=True)
     version = models.PositiveIntegerField(default=1)
     submitted_at = models.DateTimeField(null=True, blank=True)
     approved_at = models.DateTimeField(null=True, blank=True)

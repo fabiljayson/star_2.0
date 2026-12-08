@@ -245,7 +245,7 @@ class _NotificationTile extends StatelessWidget {
       '${date.day.toString().padLeft(2, '0')}';
 }
 
-/// Category switches (in-app) shown in a modal bottom sheet.
+/// Category switches (in-app + email) shown in a modal bottom sheet.
 class _PreferencesSheet extends StatefulWidget {
   const _PreferencesSheet({required this.initial, required this.repository});
 
@@ -278,43 +278,78 @@ class _PreferencesSheetState extends State<_PreferencesSheet> {
         top: 20,
         bottom: MediaQuery.of(context).viewInsets.bottom + 24,
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Text('Notification preferences'),
-          const SizedBox(height: 12),
-          if (_error != null) ...[
-            ErrorNotice(message: _error!),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text('Notification preferences'),
             const SizedBox(height: 8),
-          ],
-          for (final category in _prefs.keys.toList()..sort())
-            SwitchListTile(
-              title: Text(_labelFor(category)),
-              subtitle: Text(category),
-              value: _prefs[category]!.inApp,
-              onChanged: _saving
-                  ? null
-                  : (value) => setState(() =>
-                      _prefs[category] = _prefs[category]!.copyWith(inApp: value)),
+            const Text('Choose in-app and email delivery per category. Emails are generic previews only.'),
+            const SizedBox(height: 12),
+            if (_error != null) ...[
+              ErrorNotice(message: _error!),
+              const SizedBox(height: 8),
+            ],
+            for (final category in _prefs.keys.toList()..sort())
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(_labelFor(category)),
+                    subtitle: Text(category),
+                  ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text('In app'),
+                          value: _prefs[category]!.inApp,
+                          onChanged: _saving
+                              ? null
+                              : (value) => setState(() => _prefs[category] =
+                                  _prefs[category]!.copyWith(inApp: value)),
+                        ),
+                      ),
+                      Expanded(
+                        child: SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text('Email'),
+                          value: _prefs[category]!.email,
+                          onChanged: _saving
+                              ? null
+                              : (value) => setState(() => _prefs[category] =
+                                  _prefs[category]!.copyWith(email: value)),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const Divider(height: 1),
+                ],
+              ),
+            const SizedBox(height: 12),
+            FilledButton(
+              onPressed: _saving ? null : _save,
+              child: _saving
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Text('Save preferences'),
             ),
-          const SizedBox(height: 12),
-          FilledButton(
-            onPressed: _saving ? null : _save,
-            child: _saving
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Text('Save preferences'),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 
   Future<void> _save() async {
-    setState(() => _saving = true);
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
     try {
       await widget.repository.updatePreferences(_prefs.values.toList());
       if (mounted) Navigator.of(context).pop();
@@ -346,8 +381,10 @@ class _PreferencesSheetState extends State<_PreferencesSheet> {
         return 'Assessment decision';
       case 'assessment_correction':
         return 'Assessment corrections requested';
+      case 'policy_update':
+        return 'Policy update';
       default:
-        return category;
+        return category.replaceAll('_', ' ');
     }
   }
 }

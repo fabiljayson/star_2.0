@@ -171,6 +171,7 @@ class SurgicalProcedureSerializer(serializers.ModelSerializer):
         source="patient_reference.code", read_only=True, default=None
     )
     author_detail = UserSummarySerializer(source="author", read_only=True)
+    flagged_by_detail = UserSummarySerializer(source="flagged_by", read_only=True)
     participants = ProcedureParticipantSerializer(many=True, read_only=True)
     version = serializers.IntegerField(read_only=True)
 
@@ -191,11 +192,21 @@ class SurgicalProcedureSerializer(serializers.ModelSerializer):
             "procedure_date",
             "category",
             "procedure_name",
+            "operating_room",
+            "preoperative_diagnosis",
+            "procedure_performed",
             "indication",
             "summary",
             "complications",
             "postoperative",
             "training_objectives",
+            "is_flagged",
+            "flag_reason",
+            "flag_resolution",
+            "flagged_at",
+            "flagged_by",
+            "flagged_by_detail",
+            "flag_resolved_at",
             "author",
             "author_detail",
             "participants",
@@ -214,6 +225,13 @@ class SurgicalProcedureSerializer(serializers.ModelSerializer):
             "author_detail",
             "participants",
             "version",
+            "is_flagged",
+            "flag_reason",
+            "flag_resolution",
+            "flagged_at",
+            "flagged_by",
+            "flagged_by_detail",
+            "flag_resolved_at",
             "submitted_at",
             "approved_at",
             "archived_at",

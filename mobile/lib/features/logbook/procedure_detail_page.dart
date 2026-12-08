@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/api_client.dart';
@@ -184,6 +184,12 @@ class _ProcedureDetailPageState extends State<ProcedureDetailPage> {
         _Field(title: 'Date', value: procedure.procedureDate),
         _Field(title: 'Category', value: procedure.category),
         _Field(title: 'Indication', value: procedure.indication),
+        if (procedure.operatingRoom.isNotEmpty)
+          _Field(title: 'Operating room', value: procedure.operatingRoom),
+        if (procedure.preoperativeDiagnosis.isNotEmpty)
+          _Field(title: 'Preoperative diagnosis', value: procedure.preoperativeDiagnosis),
+        if (procedure.procedurePerformed.isNotEmpty)
+          _Field(title: 'Procedure performed', value: procedure.procedurePerformed),
         _Field(title: 'Summary', value: procedure.summary),
         if (procedure.author != null)
           _Field(title: 'Author', value: procedure.author!.fullName),
@@ -242,7 +248,7 @@ class _Field extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 2),
-          SelectableText(value.isEmpty ? '—' : value),
+          SelectableText(value.isEmpty ? '-' : value),
         ],
       ),
     );

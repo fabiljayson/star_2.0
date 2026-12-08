@@ -15,6 +15,7 @@ export type NavItem = {
  */
 export const NAV_ITEMS: NavItem[] = [
   { to: '/dashboard', label: 'Dashboard', icon: '◈', end: true },
+  { to: '/analytics', label: 'Analytics', icon: 'A', roles: CLINICAL_ROLES },
   { to: '/logbook', label: 'Logbook', icon: '◷', roles: CLINICAL_ROLES },
   { to: '/training', label: 'Training', icon: '◆', roles: CLINICAL_ROLES },
   { to: '/notifications', label: 'Notifications', icon: '☰' },

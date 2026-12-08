@@ -1,4 +1,4 @@
-export type RoleAssignment = {
+﻿export type RoleAssignment = {
   id: string
   role: string
   institution: string | null
@@ -46,7 +46,7 @@ export type RegisterResponse = {
 
 export type MessageResponse = { message: string }
 
-// ── Pagination ──
+// â”€â”€ Pagination â”€â”€
 export type Page<T> = {
   count: number
   next: string | null
@@ -54,7 +54,7 @@ export type Page<T> = {
   results: T[]
 }
 
-// ── Organizations ──
+// â”€â”€ Organizations â”€â”€
 export type Institution = {
   id: string
   name: string
@@ -140,7 +140,7 @@ export type PatientReference = {
   is_active: boolean
 }
 
-// ── Logbook ──
+// â”€â”€ Logbook â”€â”€
 export type ProcedureStatusValue =
   | 'draft'
   | 'submitted'
@@ -174,6 +174,9 @@ export type SurgicalProcedure = {
   procedure_date: string
   category: string
   procedure_name: string
+  operating_room: string
+  preoperative_diagnosis: string
+  procedure_performed: string
   indication: string
   summary: string
   complications: string
@@ -242,6 +245,9 @@ export type ProcedureCreatePayload = {
   procedure_date: string
   category: string
   procedure_name: string
+  operating_room?: string
+  preoperative_diagnosis?: string
+  procedure_performed?: string
   indication?: string
   summary?: string
   complications?: string
@@ -249,7 +255,7 @@ export type ProcedureCreatePayload = {
   training_objectives?: string
 }
 
-// ── Reports ──
+// â”€â”€ Reports â”€â”€
 export type ReportStatusValue = 'pending' | 'running' | 'succeeded' | 'failed'
 
 export type ReportJob = {
@@ -269,7 +275,7 @@ export type ReportJob = {
   created_at: string
 }
 
-// ── Marketplace ──
+// â”€â”€ Marketplace â”€â”€
 export type ProductCategory = {
   id: string
   name: string
@@ -435,7 +441,7 @@ export type SupplierProfileValue = {
   created_at?: string
 }
 
-// ── Seller subscription (M8) ──
+// â”€â”€ Seller subscription (M8) â”€â”€
 export type SubscriptionPlanValue = 'monthly' | 'semiannual' | 'annual'
 
 export type SubscriptionPlanOption = {
@@ -492,7 +498,7 @@ export type SubscriptionPayment = {
   created_at: string
 }
 
-// ── Training ──
+// â”€â”€ Training â”€â”€
 export type PlacementStatusValue = 'active' | 'completed' | 'cancelled'
 
 export type TrainingPlacement = {
@@ -591,7 +597,7 @@ export type ExaminerAssignment = {
   created_at: string
 }
 
-// ── Notifications ──
+// â”€â”€ Notifications â”€â”€
 export type NotificationCategoryValue =
   | 'record_submitted'
   | 'review_assigned'
@@ -627,7 +633,7 @@ export type NotificationPreference = {
   in_app: boolean
 }
 
-// ── Placement progress ──
+// â”€â”€ Placement progress â”€â”€
 export type PlacementProgress = {
   placement_id: string
   procedures_performed: number
@@ -640,7 +646,7 @@ export type PlacementProgress = {
   placement_completion: number
 }
 
-// ── Policies & Legal Center (Milestone 9) ──
+// â”€â”€ Policies & Legal Center (Milestone 9) â”€â”€
 export type PolicyLanguage = 'en' | 'fr'
 
 export type PolicyPublishedVersion = {
@@ -741,4 +747,113 @@ export type AdminPolicyVersion = {
   published_at: string | null
   approved_by_email: string | null
   review_note: string
+}
+
+
+export type AnalyticsDistribution = { label: string; count: number; percent: number }
+export type AnalyticsVolumePoint = { date: string; total: number; normal: number; flagged: number }
+export type AnalyticsProcedureRow = {
+  procedure: string
+  category?: string
+  cases: number
+  percent: number
+  flagged: number
+  flagged_percent: number
+}
+export type AnalyticsPracticeRow = {
+  practice: string
+  adoption_percent: number
+  department_average_percent: number
+  historical_trend: number
+  explore_url: string
+}
+export type AnalyticsSurgeonRow = {
+  surgeon_id: string
+  surgeon_name: string
+  role: string
+  total_cases: number
+  flagged_cases: number
+  flagged_percent: number
+  approved_cases: number
+  completion_percent: number
+  average_cases_per_month: number
+}
+export type AnalyticsFlaggedCase = {
+  id: string
+  reference: string
+  date: string
+  procedure: string
+  surgeon: string
+  reason: string
+  status: string
+  resolution: string
+}
+export type AnalyticsRecentCase = {
+  id: string
+  reference: string
+  date: string
+  procedure: string
+  surgeon: string
+  is_flagged: boolean
+  flag_reason?: string
+  resolution?: string
+}
+export type SurgeonAnalytics = {
+  filters: {
+    date_from: string
+    date_to: string
+    institution: string | null
+    department: string | null
+    surgeon: string | null
+    procedure_name: string | null
+    view: string
+  }
+  scope: {
+    level: 'individual' | 'department' | 'institution'
+    label: string
+    institution_id: string | null
+    institution_name: string | null
+    department_id: string | null
+    department_name: string | null
+    surgeon_id: string | null
+    surgeon_name: string | null
+  }
+  access: { can_view_flagged_resolution: boolean; can_export: boolean; can_flag_cases: boolean }
+  summary: {
+    total_cases: number
+    recorded_cases: number
+    unrecorded_cases: number
+    flagged_cases: number
+    flagged_percent: number
+    approved_cases: number
+    completion_percent: number
+    comparative_note: string
+  }
+  case_volume: {
+    total: number
+    including_unrecorded: number
+    flagged: number
+    flagged_percent: number
+    distribution: AnalyticsDistribution[]
+  }
+  volume_by_date: AnalyticsVolumePoint[]
+  procedure_distribution: AnalyticsProcedureRow[]
+  practice_adoption: AnalyticsPracticeRow[]
+  by_surgeon: AnalyticsSurgeonRow[]
+  by_procedure_type: Array<{
+    procedure: string
+    category: string
+    total_cases: number
+    flagged_cases: number
+    flagged_percent: number
+  }>
+  flagged_cases: AnalyticsFlaggedCase[]
+  recent_cases: AnalyticsRecentCase[]
+  historical_comparison: Array<{ period: string; current: number; previous: number; change_percent: number }>
+  selectors: {
+    surgeons: Array<{ id: string; name: string; role: string }>
+    departments: Array<{ id: string; name: string }>
+    procedure_types: Array<{ value: string; label: string }>
+    institutions: Array<{ id: string; name: string }>
+  }
 }

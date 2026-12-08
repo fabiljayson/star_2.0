@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+﻿import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Badge } from '../components/Badge'
@@ -65,7 +65,7 @@ export function NotificationCenter() {
   if (notificationsQuery.isPending && notifications.length === 0) {
     return (
       <div className="page-loading" role="status">
-        <Spinner size="md" label="Loading notifications…" />
+        <Spinner size="md" label="Loading notifications..." />
       </div>
     )
   }
@@ -89,12 +89,12 @@ export function NotificationCenter() {
     readAllMutation.mutate()
   }
   function onGoTo(link: string | null): void {
-    if (link) navigate(link, { replace: true })
+    if (link) navigate(link)
   }
 
-  function onPreferenceChange(index: number, checked: boolean): void {
+  function onPreferenceChange(index: number, field: 'in_app' | 'email', checked: boolean): void {
     const next = (preferencesQuery.data?.slice() ?? []) as NotificationPreference[]
-    next[index] = { ...next[index], in_app: checked }
+    next[index] = { ...next[index], [field]: checked }
     preferencesMutation.mutate(next)
   }
 
@@ -129,7 +129,7 @@ export function NotificationCenter() {
       {notifications.length === 0 ? (
         <EmptyState
           title="No notifications yet"
-          message="Activity here — record submissions, reviews, orders, and more — appears in your feed."
+          message="Activity here - record submissions, reviews, orders, and more - appears in your feed."
         />
       ) : (
         <ul className="notification-list">
@@ -151,7 +151,7 @@ export function NotificationCenter() {
                     tone={!notification.is_read ? 'info' : 'neutral'}
                     title={notification.category}
                   >
-                    {!notification.is_read && '●'}
+                    {!notification.is_read && 'New'}
                   </Badge>
                   <span className="field__hint">
                     {formatDateTime(notification.created_at)}
@@ -187,8 +187,8 @@ export function NotificationCenter() {
 
       <Card title="Delivery preferences">
         <p className="field__hint">
-          Choose which kinds of activity appear in your in-app feed. Email
-          delivery is not available yet, so no email option is shown.
+          Choose which kinds of activity appear in your in-app feed and which also send an email.
+          Email uses your account address and only contains generic previews (no clinical text).
         </p>
         {preferencesQuery.isPending ? (
           <div className="page-loading" role="status">
@@ -198,9 +198,7 @@ export function NotificationCenter() {
           <ErrorState message="Could not load preferences." onRetry={() => void preferencesQuery.refetch()} />
         ) : (
           <form className="form" onSubmit={(event) => event.preventDefault()} noValidate>
-            {prefError && (
-              <p className="form-alert" role="alert">{prefError}</p>
-            )}
+            {prefError && <p className="form-alert" role="alert">{prefError}</p>}
             <ul className="preference-list">
               {(preferencesQuery.data ?? []).map((pref, index) => (
                 <li key={pref.category} className="preference-item">
@@ -212,23 +210,26 @@ export function NotificationCenter() {
                       <input
                         type="checkbox"
                         checked={pref.in_app}
-                        onChange={(event) =>
-                          onPreferenceChange(index, event.target.checked)
-                        }
+                        onChange={(event) => onPreferenceChange(index, 'in_app', event.target.checked)}
                       />
                       <span className="toggle__thumb" aria-hidden="true" />
-                      <span className="toggle__label" aria-hidden="true">
-                        In app
-                      </span>
+                      <span className="toggle__label" aria-hidden="true">In app</span>
+                    </label>
+                    <label className="toggle">
+                      <input
+                        type="checkbox"
+                        checked={pref.email}
+                        onChange={(event) => onPreferenceChange(index, 'email', event.target.checked)}
+                      />
+                      <span className="toggle__thumb" aria-hidden="true" />
+                      <span className="toggle__label" aria-hidden="true">Email</span>
                     </label>
                   </div>
                 </li>
               ))}
             </ul>
             {preferencesMutation.isPending && (
-              <p className="field__hint">
-                <Spinner size="sm" /> Saving…
-              </p>
+              <p className="field__hint"><Spinner size="sm" /> Saving...</p>
             )}
           </form>
         )}

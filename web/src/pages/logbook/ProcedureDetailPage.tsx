@@ -42,6 +42,9 @@ export function ProcedureDetailPage() {
     procedure_date: '',
     category: 'elective',
     procedure_name: '',
+    operating_room: '',
+    preoperative_diagnosis: '',
+    procedure_performed: '',
     indication: '',
     summary: '',
     complications: '',
@@ -275,6 +278,9 @@ export function ProcedureDetailPage() {
       procedure_date: procedure.procedure_date,
       category: procedure.category,
       procedure_name: procedure.procedure_name,
+      operating_room: procedure.operating_room,
+      preoperative_diagnosis: procedure.preoperative_diagnosis,
+      procedure_performed: procedure.procedure_performed,
       indication: procedure.indication,
       summary: procedure.summary,
       complications: procedure.complications,
@@ -497,6 +503,38 @@ export function ProcedureDetailPage() {
               />
             </label>
             <label className="field">
+              <span className="field__label">Operating room</span>
+              <input
+                className="field__control"
+                value={form.operating_room}
+                onChange={(event) =>
+                  setForm((current) => ({ ...current, operating_room: event.target.value }))
+                }
+              />
+            </label>
+            <label className="field">
+              <span className="field__label">Preoperative diagnosis</span>
+              <textarea
+                className="field__control"
+                rows={3}
+                value={form.preoperative_diagnosis}
+                onChange={(event) =>
+                  setForm((current) => ({ ...current, preoperative_diagnosis: event.target.value }))
+                }
+              />
+            </label>
+            <label className="field">
+              <span className="field__label">Procedure performed</span>
+              <textarea
+                className="field__control"
+                rows={3}
+                value={form.procedure_performed}
+                onChange={(event) =>
+                  setForm((current) => ({ ...current, procedure_performed: event.target.value }))
+                }
+              />
+            </label>
+            <label className="field">
               <span className="field__label">Indication</span>
               <textarea
                 className="field__control"
@@ -594,6 +632,12 @@ export function ProcedureDetailPage() {
                 <dd>{procedure.patient_reference_code}</dd>
               </>
             )}
+            <dt>Operating room</dt>
+            <dd>{procedure.operating_room || '—'}</dd>
+            <dt>Preoperative diagnosis</dt>
+            <dd>{procedure.preoperative_diagnosis || '—'}</dd>
+            <dt>Procedure performed</dt>
+            <dd>{procedure.procedure_performed || '—'}</dd>
             <dt>Indication</dt>
             <dd>{procedure.indication || '—'}</dd>
             <dt>Summary</dt>

@@ -1,4 +1,4 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
 from rest_framework import serializers
 
@@ -35,13 +35,13 @@ class NotificationPreferenceSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = NotificationPreference
-        fields = ["category", "in_app"]
+        fields = ["category", "in_app", "email"]
         read_only_fields = ["category"]
 
     def validate(self, attrs):
         # Only advertised channels may be written; unknown keys would otherwise
         # be silently dropped by the nested serializer.
-        unknown = set(self.initial_data) - {"category", "in_app"}
+        unknown = set(self.initial_data) - {"category", "in_app", "email"}
         if unknown:
             raise serializers.ValidationError(
                 {"fields": f"Unsupported fields: {', '.join(sorted(unknown))}."}
@@ -51,3 +51,4 @@ class NotificationPreferenceSerializer(serializers.ModelSerializer):
 
 class NotificationPreferenceBulkSerializer(serializers.Serializer):
     preferences = NotificationPreferenceSerializer(many=True, allow_empty=False)
+

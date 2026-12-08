@@ -24,6 +24,7 @@ from .serializers import (
     MeSerializer,
     MFACodeSerializer,
     MFAVerifySerializer,
+    PasswordChangeSerializer,
     PasswordForgotSerializer,
     PasswordResetSerializer,
     RegisterSerializer,
@@ -219,6 +220,32 @@ class PasswordResetView(views.APIView):
             object_pk=user.pk,
         )
         return Response({"message": "Password updated. Please sign in again."})
+
+
+class PasswordChangeView(views.APIView):
+    throttle_classes = [throttling.ScopedRateThrottle]
+    throttle_scope = "password"
+
+    def post(self, request):
+        serializer = PasswordChangeSerializer(
+            data=request.data, context={"user": request.user}
+        )
+        serializer.is_valid(raise_exception=True)
+        request.user.set_password(serializer.validated_data["new_password"])
+        request.user.save(update_fields=["password", "updated_at"])
+        request.user.bump_auth_version()
+        record_audit(
+            request=request,
+            actor=request.user,
+            action=AuditEvent.Action.AUTH_PASSWORD_RESET,
+            object_type="user",
+            object_pk=request.user.pk,
+            metadata={"mode": "change"},
+        )
+        return Response(
+            {"message": "Password changed. Please sign in again."},
+            status=status.HTTP_200_OK,
+        )
 
 
 # ── MFA ────────────────────────────────────────────────────────────────

@@ -20,6 +20,11 @@ urlpatterns = [
         views.PasswordResetView.as_view(),
         name="auth-password-reset",
     ),
+    path(
+        "auth/password/change/",
+        views.PasswordChangeView.as_view(),
+        name="auth-password-change",
+    ),
     # Multi-factor authentication
     path("auth/mfa/setup/", views.MFASetupView.as_view(), name="auth-mfa-setup"),
     path("auth/mfa/enable/", views.MFAEnableView.as_view(), name="auth-mfa-enable"),

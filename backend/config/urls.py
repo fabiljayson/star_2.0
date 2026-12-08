@@ -19,6 +19,7 @@ urlpatterns = [
     path("api/v1/", include("apps.training.urls")),
     path("api/v1/", include("apps.notifications.urls")),
     path("api/v1/", include("apps.reports.urls")),
+    path("api/v1/analytics/", include("apps.analytics.urls")),
     path("api/v1/", include("apps.marketplace.urls")),
     path("api/v1/", include("apps.legal.urls")),
     path("api/v1/audit/", include("apps.core.urls")),

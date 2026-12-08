@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/api_client.dart';
@@ -22,6 +22,9 @@ class _ProcedureCreatePageState extends State<ProcedureCreatePage> {
   final _nameController = TextEditingController();
   final _dateController = TextEditingController();
   final _indicationController = TextEditingController();
+  final _operatingRoomController = TextEditingController();
+  final _preoperativeDiagnosisController = TextEditingController();
+  final _procedurePerformedController = TextEditingController();
   final _summaryController = TextEditingController();
   String _category = 'elective';
   bool _saving = false;
@@ -39,6 +42,9 @@ class _ProcedureCreatePageState extends State<ProcedureCreatePage> {
     _nameController.dispose();
     _dateController.dispose();
     _indicationController.dispose();
+    _operatingRoomController.dispose();
+    _preoperativeDiagnosisController.dispose();
+    _procedurePerformedController.dispose();
     _summaryController.dispose();
     super.dispose();
   }
@@ -91,6 +97,9 @@ class _ProcedureCreatePageState extends State<ProcedureCreatePage> {
         category: _category,
         procedureName: _nameController.text.trim(),
         indication: _indicationController.text.trim(),
+        operatingRoom: _operatingRoomController.text.trim(),
+        preoperativeDiagnosis: _preoperativeDiagnosisController.text.trim(),
+        procedurePerformed: _procedurePerformedController.text.trim(),
         summary: _summaryController.text.trim(),
       ));
       if (mounted) {
@@ -178,6 +187,26 @@ class _ProcedureCreatePageState extends State<ProcedureCreatePage> {
               decoration: const InputDecoration(labelText: 'Indication'),
               validator: (value) =>
                   value == null || value.trim().isEmpty ? 'Required.' : null,
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _operatingRoomController,
+              textInputAction: TextInputAction.next,
+              decoration: const InputDecoration(labelText: 'Operating room (optional)'),
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _preoperativeDiagnosisController,
+              minLines: 2,
+              maxLines: 4,
+              decoration: const InputDecoration(labelText: 'Preoperative diagnosis (optional)'),
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _procedurePerformedController,
+              minLines: 2,
+              maxLines: 4,
+              decoration: const InputDecoration(labelText: 'Procedure performed (optional)'),
             ),
             const SizedBox(height: 12),
             TextFormField(

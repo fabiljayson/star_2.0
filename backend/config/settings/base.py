@@ -64,6 +64,7 @@ INSTALLED_APPS = [
     "apps.training",
     "apps.notifications",
     "apps.reports",
+    "apps.analytics",
     "apps.marketplace",
     "apps.legal",
 ]
