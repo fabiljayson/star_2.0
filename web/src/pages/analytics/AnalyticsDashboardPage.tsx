@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react'
+ï»¿import { useMemo, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../auth/context'
@@ -205,7 +205,7 @@ export function AnalyticsDashboardPage() {
           </div>
           <div className="badge-row">
             <Button type="submit">Apply filters</Button>
-            <Badge tone="info">{data?.scope.label ?? 'Loading scope…'}</Badge>
+            <Badge tone="info">{data?.scope.label ?? 'Loading scopeâ€¦'}</Badge>
             <Badge tone="neutral">{data?.scope.level ?? 'scope'}</Badge>
           </div>
         </form>
@@ -214,14 +214,14 @@ export function AnalyticsDashboardPage() {
       {actionError && <p className="form-alert" role="alert">{actionError}</p>}
 
       {query.isPending ? (
-        <div className="page-loading" role="status"><Spinner size="md" /><span>Loading analytics…</span></div>
+        <div className="page-loading" role="status"><Spinner size="md" /><span>Loading analyticsâ€¦</span></div>
       ) : query.isError ? (
         <ErrorState message={query.error instanceof Error ? query.error.message : 'Could not load analytics.'} onRetry={() => void query.refetch()} />
       ) : !data ? null : (
         <>
           <section className="stat-grid" aria-label="Case volume summary">
             <div className="stat-card glass"><span className="stat-card__label">Total cases</span><span className="stat-card__value">{data.summary.total_cases}</span><span className="stat-card__hint">Recorded in selected period</span></div>
-            <div className="stat-card glass"><span className="stat-card__label">Including unrecorded</span><span className="stat-card__value">{data.case_volume.including_unrecorded}</span><span className="stat-card__hint">Recorded + known unrecorded</span></div>
+            <div className="stat-card glass"><span className="stat-card__label">Including unrecorded</span><span className="stat-card__value">{data.case_volume.including_unrecorded}</span><span className="stat-card__hint">{data.summary.unrecorded_note ?? 'Recorded + known unrecorded'}</span></div>
             <div className="stat-card glass"><span className="stat-card__label">Flagged cases</span><span className="stat-card__value">{data.summary.flagged_cases}</span><span className="stat-card__hint">{percentLabel(data.summary.flagged_percent)} of cases</span></div>
             <div className="stat-card glass"><span className="stat-card__label">Approved</span><span className="stat-card__value">{data.summary.approved_cases}</span><span className="stat-card__hint">{percentLabel(data.summary.completion_percent)} completion</span></div>
           </section>
@@ -314,19 +314,82 @@ export function AnalyticsDashboardPage() {
               {data.by_surgeon.length === 0 ? <EmptyState title="No surgeons" message="No surgeon data in scope." /> : (
                 <div className="data-table-wrap">
                   <table className="data-table">
-                    <thead><tr><th>Surgeon</th><th className="num">Cases</th><th className="num">Flagged</th><th className="num">Completion</th><th className="num">Avg/month</th></tr></thead>
+                    <thead><tr><th>Surgeon</th><th>Role</th><th className="num">Cases</th><th className="num">Flagged</th><th className="num">Completion</th><th className="num">Avg/month</th><th className="num">Assessments</th><th>Latest level</th></tr></thead>
                     <tbody>
                       {data.by_surgeon.map((row) => (
                         <tr key={row.surgeon_id}>
                           <td>{row.surgeon_name}</td>
+                          <td>{row.role}</td>
                           <td className="num">{row.total_cases}</td>
                           <td className="num">{row.flagged_cases} ({percentLabel(row.flagged_percent)})</td>
                           <td className="num">{percentLabel(row.completion_percent)}</td>
                           <td className="num">{row.average_cases_per_month.toFixed(1)}</td>
+                          <td className="num">{row.assessments_approved ?? 0}/{row.assessments_total ?? 0}</td>
+                          <td>{row.latest_overall_level ?? '-'}</td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
+                </div>
+              )}
+              {(data.trainee_vs_supervisor?.length ?? 0) > 0 && (
+                <div className="data-table-wrap" style={{ marginTop: 16 }}>
+                  <table className="data-table">
+                    <thead><tr><th>Group</th><th className="num">Members</th><th className="num">Cases</th><th className="num">Flagged</th><th className="num">Completion</th><th className="num">Avg/member</th></tr></thead>
+                    <tbody>
+                      {data.trainee_vs_supervisor?.map((row) => (
+                        <tr key={row.group}>
+                          <td>{row.group}</td>
+                          <td className="num">{row.members}</td>
+                          <td className="num">{row.total_cases}</td>
+                          <td className="num">{percentLabel(row.flagged_percent)}</td>
+                          <td className="num">{percentLabel(row.completion_percent)}</td>
+                          <td className="num">{row.avg_cases_per_member.toFixed(1)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+              {(data.competency_progression?.length ?? 0) > 0 && (
+                <div style={{ marginTop: 16 }}>
+                  <h3 className="card__title">Competency progression</h3>
+                  <div className="data-table-wrap">
+                    <table className="data-table">
+                      <thead><tr><th>Surgeon</th><th>Latest level</th><th>Competencies</th></tr></thead>
+                      <tbody>
+                        {data.competency_progression?.map((row) => (
+                          <tr key={row.surgeon_id}>
+                            <td>{row.surgeon_name}</td>
+                            <td>{row.latest_overall_level ?? '-'}</td>
+                            <td>{row.items.map((i) => ${i.competency}: ).join(' â€¢ ')}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+              {(data.supervisor_evaluations?.length ?? 0) > 0 && (
+                <div style={{ marginTop: 16 }}>
+                  <h3 className="card__title">Supervisor evaluations / feedback</h3>
+                  <div className="data-table-wrap">
+                    <table className="data-table">
+                      <thead><tr><th>Date</th><th>Trainee</th><th>Assessor</th><th>Competency</th><th>Level</th><th>Feedback</th></tr></thead>
+                      <tbody>
+                        {data.supervisor_evaluations?.map((row) => (
+                          <tr key={row.id}>
+                            <td>{formatDate(row.date)}</td>
+                            <td>{row.trainee ?? '-'}</td>
+                            <td>{row.assessor ?? '-'}</td>
+                            <td>{row.competency}</td>
+                            <td>{row.overall_level || row.status}</td>
+                            <td>{row.feedback || row.decision_reason || '-'}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
               )}
             </Card>
@@ -421,7 +484,7 @@ export function AnalyticsDashboardPage() {
                         <td><Link to={`/logbook/${row.id}`}>{row.reference}</Link></td>
                         <td>{formatDate(row.date)}</td>
                         <td>{row.procedure}</td>
-                        <td>{row.reason || '—'}</td>
+                        <td>{row.reason || 'â€”'}</td>
                         <td>{row.resolution || <Badge tone="warning">Open</Badge>}</td>
                       </tr>
                     ))}
@@ -435,3 +498,4 @@ export function AnalyticsDashboardPage() {
     </div>
   )
 }
+

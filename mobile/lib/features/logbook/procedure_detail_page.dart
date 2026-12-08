@@ -191,6 +191,8 @@ class _ProcedureDetailPageState extends State<ProcedureDetailPage> {
         if (procedure.procedurePerformed.isNotEmpty)
           _Field(title: 'Procedure performed', value: procedure.procedurePerformed),
         _Field(title: 'Summary', value: procedure.summary),
+        if (procedure.dictationTranscript.isNotEmpty)
+          _Field(title: 'Dictation transcript (simulated/saved)', value: procedure.dictationTranscript),
         if (procedure.author != null)
           _Field(title: 'Author', value: procedure.author!.fullName),
         _Field(title: 'Version', value: 'v${procedure.version}'),

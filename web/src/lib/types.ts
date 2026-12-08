@@ -182,6 +182,7 @@ export type SurgicalProcedure = {
   complications: string
   postoperative: string
   training_objectives: string
+  dictation_transcript?: string
   author: string
   author_detail: UserSummary
   participants: ProcedureParticipant[]
@@ -777,6 +778,11 @@ export type AnalyticsSurgeonRow = {
   approved_cases: number
   completion_percent: number
   average_cases_per_month: number
+  assessments_total?: number
+  assessments_approved?: number
+  latest_overall_level?: string | null
+  latest_feedback?: string | null
+  competency_progress?: Array<{ competency: string; title: string; status: string; overall_level: string | null }>
 }
 export type AnalyticsFlaggedCase = {
   id: string
@@ -823,6 +829,7 @@ export type SurgeonAnalytics = {
     total_cases: number
     recorded_cases: number
     unrecorded_cases: number
+    unrecorded_note?: string
     flagged_cases: number
     flagged_percent: number
     approved_cases: number
@@ -847,6 +854,31 @@ export type SurgeonAnalytics = {
     flagged_cases: number
     flagged_percent: number
   }>
+  trainee_vs_supervisor?: Array<{
+    group: string
+    members: number
+    total_cases: number
+    flagged_percent: number
+    completion_percent: number
+    avg_cases_per_member: number
+  }>
+  supervisor_evaluations?: Array<{
+    id: string
+    date: string
+    trainee: string | null
+    assessor: string | null
+    competency: string
+    status: string
+    overall_level: string
+    feedback: string
+    decision_reason: string
+  }>
+  competency_progression?: Array<{
+    surgeon_id: string
+    surgeon_name: string
+    latest_overall_level: string | null
+    items: Array<{ competency: string; title: string; status: string; overall_level: string | null }>
+  }>
   flagged_cases: AnalyticsFlaggedCase[]
   recent_cases: AnalyticsRecentCase[]
   historical_comparison: Array<{ period: string; current: number; previous: number; change_percent: number }>
@@ -857,3 +889,4 @@ export type SurgeonAnalytics = {
     institutions: Array<{ id: string; name: string }>
   }
 }
+

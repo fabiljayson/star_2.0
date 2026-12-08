@@ -1,4 +1,4 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -206,6 +206,123 @@ def _practice_stats(records, department_records, prev_records):
             }
         )
     return out
+def _assignment_role_label(user_id, assignments):
+    roles = {a.role for a in assignments if str(a.user_id) == str(user_id)}
+    if UserRole.TRAINEE in roles:
+        return "trainee"
+    if UserRole.SUPERVISOR in roles:
+        return "supervisor"
+    return "surgeon"
+
+
+def _training_metrics(user_ids, *, institution_ids, department_ids, start, end):
+    from apps.training.models import Assessment, AssessmentStatus, TrainingPlacement
+
+    if not user_ids:
+        return {}, [], []
+    placement_qs = TrainingPlacement.objects.filter(trainee_id__in=user_ids).select_related(
+        "trainee", "supervisor", "institution", "department"
+    ).prefetch_related("expected_competencies")
+    if institution_ids:
+        placement_qs = placement_qs.filter(institution_id__in=institution_ids)
+    if department_ids:
+        placement_qs = placement_qs.filter(department_id__in=department_ids)
+
+    placements = list(placement_qs)
+    placement_ids = [p.pk for p in placements]
+    all_assessments = list(
+        Assessment.objects.filter(placement_id__in=placement_ids)
+        .select_related("competency", "assessor", "placement", "placement__trainee")
+        .order_by("created_at")
+    )
+    period_assessments = [a for a in all_assessments if start <= a.created_at.date() <= end]
+
+    by_user: dict[str, dict] = {}
+    latest_by_user_comp: dict[tuple[str, str], object] = {}
+    for a in all_assessments:
+        uid = str(a.placement.trainee_id)
+        u = by_user.setdefault(
+            uid,
+            {
+                "assessments_total": 0,
+                "assessments_approved": 0,
+                "assessments_needs_correction": 0,
+                "latest_overall_level": None,
+                "latest_feedback": None,
+                "competency_progress": [],
+            },
+        )
+        latest_by_user_comp[(uid, str(a.competency_id))] = a
+        u["latest_overall_level"] = a.overall_level or u["latest_overall_level"]
+        if a.feedback:
+            u["latest_feedback"] = a.feedback
+
+    for a in period_assessments:
+        uid = str(a.placement.trainee_id)
+        u = by_user.setdefault(
+            uid,
+            {
+                "assessments_total": 0,
+                "assessments_approved": 0,
+                "assessments_needs_correction": 0,
+                "latest_overall_level": None,
+                "latest_feedback": None,
+                "competency_progress": [],
+            },
+        )
+        u["assessments_total"] += 1
+        if a.status == AssessmentStatus.APPROVED:
+            u["assessments_approved"] += 1
+        if a.status == AssessmentStatus.NEEDS_CORRECTION:
+            u["assessments_needs_correction"] += 1
+
+    for p in placements:
+        uid = str(p.trainee_id)
+        u = by_user.setdefault(
+            uid,
+            {
+                "assessments_total": 0,
+                "assessments_approved": 0,
+                "assessments_needs_correction": 0,
+                "latest_overall_level": None,
+                "latest_feedback": None,
+                "competency_progress": [],
+            },
+        )
+        seen: set[str] = set()
+        for comp in p.expected_competencies.all():
+            code = comp.code
+            if code in seen:
+                continue
+            seen.add(code)
+            a = latest_by_user_comp.get((uid, str(comp.pk)))
+            u["competency_progress"].append(
+                {
+                    "competency": code,
+                    "title": comp.title,
+                    "status": a.status if a else "not_assessed",
+                    "overall_level": a.overall_level if a else None,
+                }
+            )
+
+    evaluations = []
+    for a in sorted(period_assessments, key=lambda x: x.created_at, reverse=True)[:20]:
+        evaluations.append(
+            {
+                "id": str(a.pk),
+                "date": a.created_at.date().isoformat(),
+                "trainee": _name(a.placement.trainee),
+                "assessor": _name(a.assessor),
+                "competency": a.competency.code,
+                "status": a.status,
+                "overall_level": a.overall_level,
+                "feedback": a.feedback,
+                "decision_reason": a.decision_reason,
+            }
+        )
+    return by_user, evaluations, placements
+
+
 def can_manage_case_flag(user, procedure: SurgicalProcedure) -> bool:
     assignments = _active_assignments(user)
     roles = _role_set(assignments)
@@ -271,7 +388,12 @@ def build_surgeon_analytics(
     flagged_cases = sum(1 for p in records if p.is_flagged)
     approved_cases = sum(1 for p in records if p.status == ProcedureStatus.APPROVED)
     recorded_cases = total_cases
+    # No external OR schedule integration exists; report recorded baseline explicitly.
     unrecorded_cases = 0
+    unrecorded_note = (
+        "Unrecorded cases require an external operating-room schedule source; "
+        "this dashboard reports cases recorded in STAR."
+    )
     flagged_percent = _percent(flagged_cases, total_cases)
     completion_percent = _percent(approved_cases, total_cases)
 
@@ -322,7 +444,7 @@ def build_surgeon_analytics(
             {
                 "surgeon_id": str(author_id),
                 "surgeon_name": _name(author) or str(author_id),
-                "role": "surgeon",
+                "role": _assignment_role_label(author_id, assignments),
                 "total_cases": 0,
                 "flagged_cases": 0,
                 "approved_cases": 0,
@@ -332,18 +454,50 @@ def build_surgeon_analytics(
         row["flagged_cases"] += 1 if p.is_flagged else 0
         row["approved_cases"] += 1 if p.status == ProcedureStatus.APPROVED else 0
     months = max(1, round(((end - start).days + 1) / 30))
+
+    inst_ids = [str(a.institution_id) for a in assignments if a.institution_id]
+    dept_ids = [str(a.department_id) for a in assignments if a.department_id]
+    training_by_user, supervisor_evaluations, placements = _training_metrics(
+        list(by_surgeon_map.keys()), institution_ids=inst_ids, department_ids=dept_ids, start=start, end=end
+    )
+
     by_surgeon = []
     for row in by_surgeon_map.values():
         total = row["total_cases"]
+        t = training_by_user.get(row["surgeon_id"], {})
         by_surgeon.append(
             {
                 **row,
                 "flagged_percent": _percent(row["flagged_cases"], total),
                 "completion_percent": _percent(row["approved_cases"], total),
                 "average_cases_per_month": round(total / months, 1),
+                "assessments_total": t.get("assessments_total", 0),
+                "assessments_approved": t.get("assessments_approved", 0),
+                "latest_overall_level": t.get("latest_overall_level"),
+                "latest_feedback": t.get("latest_feedback"),
+                "competency_progress": t.get("competency_progress", []),
             }
         )
     by_surgeon.sort(key=lambda r: (-r["total_cases"], r["surgeon_name"].lower()))
+
+    trainee_rows = [r for r in by_surgeon if r.get("role") == "trainee"]
+    supervisor_rows = [r for r in by_surgeon if r.get("role") == "supervisor"]
+    def _group_summary(label, rows):
+        cases = sum(r["total_cases"] for r in rows)
+        flagged = sum(r["flagged_cases"] for r in rows)
+        approved = sum(r["approved_cases"] for r in rows)
+        return {
+            "group": label,
+            "members": len(rows),
+            "total_cases": cases,
+            "flagged_percent": _percent(flagged, cases),
+            "completion_percent": _percent(approved, cases),
+            "avg_cases_per_member": round(cases / len(rows), 1) if rows else 0.0,
+        }
+    trainee_vs_supervisor = [
+        _group_summary("Trainees", trainee_rows),
+        _group_summary("Supervising surgeons", supervisor_rows),
+    ]
 
     by_procedure_type = [
         {
@@ -419,7 +573,7 @@ def build_surgeon_analytics(
         if sid in seen_surgeon:
             continue
         seen_surgeon.add(sid)
-        surgeons.append({"id": sid, "name": _name(p.author) or sid, "role": "surgeon"})
+        surgeons.append({"id": sid, "name": _name(p.author) or sid, "role": _assignment_role_label(sid, assignments)})
     procedure_types = [
         {"value": name, "label": name}
         for name in base_qs.values_list("procedure_name", flat=True).distinct().order_by("procedure_name")
@@ -431,6 +585,18 @@ def build_surgeon_analytics(
         scope_label = scope.department_name
     elif scope.level == "institution" and scope.institution_name:
         scope_label = scope.institution_name
+
+    competency_progression = []
+    for uid, t in training_by_user.items():
+        person = next((r for r in by_surgeon if r["surgeon_id"] == uid), None)
+        if not person or not t.get("competency_progress"):
+            continue
+        competency_progression.append({
+            "surgeon_id": uid,
+            "surgeon_name": person["surgeon_name"],
+            "latest_overall_level": t.get("latest_overall_level"),
+            "items": t.get("competency_progress", []),
+        })
 
     return {
         "filters": {
@@ -461,6 +627,7 @@ def build_surgeon_analytics(
             "total_cases": total_cases,
             "recorded_cases": recorded_cases,
             "unrecorded_cases": unrecorded_cases,
+            "unrecorded_note": unrecorded_note,
             "flagged_cases": flagged_cases,
             "flagged_percent": flagged_percent,
             "approved_cases": approved_cases,
@@ -479,6 +646,9 @@ def build_surgeon_analytics(
         "practice_adoption": _practice_stats(records, dept_records, prev_records),
         "by_surgeon": by_surgeon,
         "by_procedure_type": by_procedure_type,
+        "trainee_vs_supervisor": trainee_vs_supervisor,
+        "supervisor_evaluations": supervisor_evaluations,
+        "competency_progression": competency_progression,
         "flagged_cases": flagged_rows,
         "recent_cases": recent_cases,
         "historical_comparison": historical_comparison,
@@ -489,3 +659,4 @@ def build_surgeon_analytics(
             "institutions": inst_options,
         },
     }
+

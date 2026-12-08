@@ -717,9 +717,19 @@ export function ProcedureDetailPage() {
                 <Button variant="secondary" size="sm" onClick={useTranscriptAsSummary}>
                   Use as operative summary
                 </Button>
+                <Button variant="ghost" size="sm" onClick={appendTranscriptToSummary}>
+                  Append to summary
+                </Button>
               </div>
             </div>
           )}
+        </Card>
+      )}
+
+      {procedure.dictation_transcript && (
+        <Card title="Saved dictation transcript">
+          <p className="field__hint">Simulated/recorded dictation transcript stored for this record. Review before using in clinical text.</p>
+          <textarea className="field__control" rows={5} readOnly value={procedure.dictation_transcript} aria-label="Saved dictation transcript" />
         </Card>
       )}
 

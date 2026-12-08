@@ -1,10 +1,11 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import 'core/app_session.dart';
 import 'features/auth/login_page.dart';
 import 'features/auth/mfa_page.dart';
 import 'features/dashboard/dashboard_page.dart';
+import 'features/account/account_page.dart';
 import 'features/legal/legal_center_page.dart';
 import 'features/legal/terms_update_banner.dart';
 import 'features/logbook/logbook_list_page.dart';
@@ -172,3 +173,4 @@ class BootScreen extends StatelessWidget {
     );
   }
 }
+

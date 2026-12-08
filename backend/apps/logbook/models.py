@@ -21,6 +21,7 @@ NOTE_SNAPSHOT_FIELDS = (
     "complications",
     "postoperative",
     "training_objectives",
+    "dictation_transcript",
 )
 
 
@@ -162,6 +163,7 @@ class SurgicalProcedure(UUIDModel, TimeStampedModel):
     complications = models.TextField(blank=True)
     postoperative = models.TextField(blank=True)
     training_objectives = models.TextField(blank=True)
+    dictation_transcript = models.TextField(blank=True)
     author = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="authored_procedures"
     )

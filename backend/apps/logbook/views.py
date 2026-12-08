@@ -513,6 +513,11 @@ class ProcedureTranscribeView(views.APIView):
                 "sha256": meta["sha256"],
             },
         )
+        # Persist transcript on the draft record as a simulated/real dictation artifact.
+        # This never overwrites clinical note fields; author must review/apply explicitly.
+        procedure.dictation_transcript = result.text
+        procedure.save(update_fields=["dictation_transcript", "updated_at"])
+
         return Response(
             {
                 "text": result.text,
@@ -521,5 +526,6 @@ class ProcedureTranscribeView(views.APIView):
                 "simulated": result.simulated,
                 "confidence": result.confidence,
                 "uncertain": result.uncertain,
+                "saved_to": "dictation_transcript",
             }
         )

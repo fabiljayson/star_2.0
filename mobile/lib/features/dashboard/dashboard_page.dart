@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/api_client.dart';
@@ -8,6 +8,7 @@ import '../../theme.dart';
 import '../../widgets/common.dart';
 import '../logbook/procedure.dart';
 import '../marketplace/marketplace_page.dart';
+import '../account/account_page.dart';
 
 /// Post-sign-in home: payments-free summary + notifications preview.
 class DashboardPage extends StatefulWidget {
@@ -38,7 +39,7 @@ class _DashboardPageState extends State<DashboardPage> {
   Future<_DashboardCounts> _load() async {
     final session = context.read<AppSession>();
     // Counters are clinical data, so the request is skipped entirely for an
-    // account that cannot read records (spec §6.5).
+    // account that cannot read records (spec Â§6.5).
     final procedures = session.user?.canAccessClinical == true
         ? await LogbookRepository(session).list(mineOnly: true, pageSize: 100)
         : const <Procedure>[];
@@ -62,7 +63,7 @@ class _DashboardPageState extends State<DashboardPage> {
     final session = context.watch<AppSession>();
     final user = session.user;
     return Scaffold(
-      appBar: AppBar(title: const Text('STAR')),
+      appBar: AppBar(title: const Text('STAR'), actions: [IconButton(icon: const Icon(Icons.person_outline), tooltip: 'Account', onPressed: () { Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AccountPage())); })]),
       body: RefreshIndicator(
         onRefresh: () async => _reload(),
         child: FutureBuilder<_DashboardCounts>(
@@ -205,3 +206,5 @@ class _DashboardPageState extends State<DashboardPage> {
     );
   }
 }
+
+

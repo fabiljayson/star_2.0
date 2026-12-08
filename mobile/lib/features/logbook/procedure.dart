@@ -58,6 +58,7 @@ class Procedure {
     this.operatingRoom = '',
     this.preoperativeDiagnosis = '',
     this.procedurePerformed = '',
+    this.dictationTranscript = '',
   });
 
   final String id;
@@ -75,6 +76,7 @@ class Procedure {
   final String operatingRoom;
   final String preoperativeDiagnosis;
   final String procedurePerformed;
+  final String dictationTranscript;
 
   factory Procedure.fromJson(Map<String, dynamic> json) => Procedure(
         id: '${json['id']}',
@@ -94,6 +96,7 @@ class Procedure {
         operatingRoom: (json['operating_room'] ?? '').toString(),
         preoperativeDiagnosis: (json['preoperative_diagnosis'] ?? '').toString(),
         procedurePerformed: (json['procedure_performed'] ?? '').toString(),
+        dictationTranscript: (json['dictation_transcript'] ?? '').toString(),
       );
 }
 

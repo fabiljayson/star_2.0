@@ -126,6 +126,11 @@ export function DashboardPage() {
               Open logbook
             </Link>
           )}
+          {isClinical && (
+            <Link to="/analytics" className="btn btn--ghost btn--sm">
+              Analytics
+            </Link>
+          )}
           {isMarketplace && (
             <Link to="/marketplace" className="btn btn--secondary btn--sm">
               Browse marketplace

@@ -200,6 +200,7 @@ class SurgicalProcedureSerializer(serializers.ModelSerializer):
             "complications",
             "postoperative",
             "training_objectives",
+            "dictation_transcript",
             "is_flagged",
             "flag_reason",
             "flag_resolution",
