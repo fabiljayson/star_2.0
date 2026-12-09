@@ -19,16 +19,16 @@ Evidence is code-level unless marked "smoke/UI".
 - [ ] Audit coverage review for account/profile/notification preference changes and admin governance actions.
 
 ## Phase 3 - Role-specific dashboards/workflows (web)
-- [~] Generic `DashboardPage.tsx` exists (clinical counters + recent records/training/notifications, marketplace orders) but not fully role-specific per spec.
-- [ ] Independent surgeon dashboard (own cases, pending/approved/rejected, recent flags/corrections, training/certification status, quick actions).
-- [ ] Trainee/resident dashboard (own cases, progression, supervisor feedback, assigned training, competency progress, required actions).
-- [ ] Supervising surgeon dashboard (assigned trainee cases, pending reviews, flagged cases, assessments due, feedback/comparison).
-- [ ] Examiner dashboard (assigned assessments, pending reviews, evaluation history, competency outcomes) - read-only analytics.
-- [ ] Department/service manager dashboard (team activity, throughput, pending approvals, flagged/problem cases, compliance/training oversight).
-- [ ] Institution administrator dashboard (users/roles/departments, activity/compliance/analytics, governance actions).
-- [ ] Verified supplier dashboard (catalog/listings, orders, subscription, commissions/payouts, performance/notifications).
-- [ ] Authorized buyer dashboard (catalog, orders, order status, subscription/entitlements, history).
-- [ ] Platform admin dashboard (institutions, users, roles, audit, reports, subscription/commercial governance).
+- [x] Role-dispatched dashboard implemented in `DashboardPage.tsx` (role panels/actions + role-relevant stats/queues/notifications/audit for all 9 roles; uses real APIs).
+- [x] Independent surgeon dashboard (own cases, pending/approved/rejected, recent flags/corrections, analytics/reports quick actions).
+- [x] Trainee/resident dashboard (own cases, returned-for-correction, placement, assessments/progression links, required actions).
+- [x] Supervising surgeon dashboard (submitted review queue, assessment queue, analytics/feedback links).
+- [x] Examiner dashboard (pending assessments, evaluation history links, read-only analytics entry).
+- [x] Department/service manager dashboard (dept analytics, submitted queue, training oversight).
+- [x] Institution administrator dashboard (institution workspace, analytics, reports, audit).
+- [~] Verified supplier dashboard (catalog/orders/subscription/status links present; commissions/payouts depth pending).
+- [x] Authorized buyer dashboard (catalog/cart/orders/history links; entitlement/subscription visibility basic).
+- [x] Platform admin dashboard (admin workspace, audit, reports, institution oversight).
 - [x] Routes exist for dashboard/analytics/logbook/training/reports/marketplace/supplier/institution/admin/legal/account/notifications.
 
 ## Phase 4 - Surgical analytics (priority)
@@ -39,13 +39,13 @@ Evidence is code-level unless marked "smoke/UI".
 - [~] Unrecorded cases: no external OR-schedule source; explicit `unrecorded_note`, value reported as 0 baseline.
 - [x] Time-series volume chart/table.
 - [x] Procedure distribution and best-practice adoption with dept avg + historical trend.
-- [~] "Explore" links emitted but logbook does not consume `practice` filter yet.
+- [x] "Explore" links open logbook with `practice=` filter; logbook consumes/applies filter.
 - [x] Training/evaluation signals: trainee vs supervisor, supervisor evaluations/feedback, competency progression (from training models).
-- [~] Case mix/complexity/experience depth metrics not fully modeled; limited proxies only.
+- [x] Case mix/complexity/experience proxy metrics added (category mix, emergency/trauma, complications, postop notes, primary-operator, active days).
 - [x] Flag/resolve case workflow with permissions + audit.
-- [~] Export/report: report-job download wired from analytics UI; CSV/PDF export UX and role-specific report content need validation.
-- [ ] Department/institution comparison views beyond adoption averages (explicit comparison panels).
-- [ ] Flagged-case investigation detail workflow (deep link, evidence, resolution notes/history UI).
+- [~] Export/report: report-job download wired from analytics UI (PDF default); CSV/PDF selector + role-specific report content validation still pending.
+- [x] Scope-vs-wider comparison panel added (cases/flagged%/completion%); richer dept/institution drill-down still pending.
+- [~] Flagged-case workflow supports flag/resolve + deep link to case; full investigation history/evidence UI pending.
 
 ## Phase 5 - Surgical logbook
 - [x] Structured fields include operating_room/preoperative_diagnosis/procedure_performed (model/API/web/mobile).
@@ -71,7 +71,7 @@ Evidence is code-level unless marked "smoke/UI".
 
 ## Phase 9 - Mobile parity
 - [x] Mobile account/profile/password screen.
-- [x] Mobile shows/saves simulated dictation transcript on procedure detail.
+- [x] Mobile shows/saves simulated dictation transcript on procedure detail (text flow; no audio capture/upload).
 - [~] Mobile has home/logbook/orders/alerts/legal tabs only.
 - [ ] Mobile training, assessments, reports, supplier/admin/legal-admin workflows.
 - [ ] Mobile dictation capture/upload (audio) and richer logbook form parity.

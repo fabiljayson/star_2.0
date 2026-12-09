@@ -52,6 +52,7 @@ export function AnalyticsDashboardPage() {
   const [flagReason, setFlagReason] = useState('')
   const [resolveTarget, setResolveTarget] = useState<string | null>(null)
   const [resolveNote, setResolveNote] = useState('')
+  const [exportFormat, setExportFormat] = useState<'pdf' | 'csv'>('pdf')
 
   const canUse = hasAnyRole([
     'independent_surgeon',
@@ -106,7 +107,7 @@ export function AnalyticsDashboardPage() {
     mutationFn: async () => {
       const body: Record<string, unknown> = {
         report_type: 'individual_logbook',
-        format: 'pdf',
+        format: exportFormat,
         parameters: {
           date_from: applied.dateFrom,
           date_to: applied.dateTo,
@@ -153,6 +154,13 @@ export function AnalyticsDashboardPage() {
           </p>
         </div>
         <div className="badge-row">
+          <label className="field" style={{ minWidth: 120 }}>
+            <span className="field__label">Export</span>
+            <select className="field__control" value={exportFormat} onChange={(e) => setExportFormat(e.target.value as 'pdf' | 'csv')}>
+              <option value="pdf">PDF</option>
+              <option value="csv">CSV</option>
+            </select>
+          </label>
           <Button variant="secondary" size="sm" onClick={() => exportMutation.mutate()} loading={exportMutation.isPending} disabled={!data}>
             Download report
           </Button>
