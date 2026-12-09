@@ -55,6 +55,60 @@ class _ProcedureDetailPageState extends State<ProcedureDetailPage> {
     }
   }
 
+  Future<void> _saveDictationTranscript() async {
+    final procedure = _procedure;
+    if (procedure == null || _working) return;
+    final controller = TextEditingController(text: procedure.dictationTranscript);
+    final text = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: StarColors.canvas,
+        title: const Text('Simulated dictation transcript'),
+        content: SizedBox(
+          width: 520,
+          child: TextField(
+            controller: controller,
+            maxLines: 8,
+            decoration: const InputDecoration(
+              labelText: 'Transcript (simulated)',
+              hintText: 'Type or paste dictated text. It will be saved for review; it never replaces clinical fields automatically.',
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(context, controller.text.trim()), child: const Text('Save transcript')),
+        ],
+      ),
+    );
+    if (text == null || text.isEmpty) return;
+    if (!mounted) return;
+    setState(() => _working = true);
+    try {
+      final data = await context.read<AppSession>().api.postJson(
+        'procedures//dictation/',
+        body: {'text': text, 'simulated': true},
+      );
+      if (!mounted) return;
+      setState(() {
+        _procedure = Procedure.fromJson({
+          ..._procedure!.toJsonForDetailMerge(),
+          'dictation_transcript': (data as Map)['text']?.toString() ?? text,
+        });
+      });
+      await _load();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Dictation transcript saved.')));
+      }
+    } on ApiException catch (error) {
+      if (mounted) showError(context, error);
+    } catch (error) {
+      if (mounted) showError(context, error);
+    } finally {
+      if (mounted) setState(() => _working = false);
+    }
+  }
+
   Future<void> _submitForReview() async {
     final procedure = _procedure;
     if (procedure == null || _working) return;
@@ -191,6 +245,17 @@ class _ProcedureDetailPageState extends State<ProcedureDetailPage> {
         if (procedure.procedurePerformed.isNotEmpty)
           _Field(title: 'Procedure performed', value: procedure.procedurePerformed),
         _Field(title: 'Summary', value: procedure.summary),
+        if (procedure.status == 'draft' || procedure.status == 'returned')
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: OutlinedButton.icon(
+              onPressed: _working ? null : _saveDictationTranscript,
+              icon: const Icon(Icons.mic_none_outlined),
+              label: Text(procedure.dictationTranscript.isEmpty
+                  ? 'Add simulated dictation transcript'
+                  : 'Update dictation transcript'),
+            ),
+          ),
         if (procedure.dictationTranscript.isNotEmpty)
           _Field(title: 'Dictation transcript (simulated/saved)', value: procedure.dictationTranscript),
         if (procedure.author != null)
@@ -256,3 +321,4 @@ class _Field extends StatelessWidget {
     );
   }
 }
+

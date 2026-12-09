@@ -78,6 +78,25 @@ class Procedure {
   final String procedurePerformed;
   final String dictationTranscript;
 
+  Map<String, dynamic> toJsonForDetailMerge() => {
+        'id': id,
+        'reference': reference,
+        'status': status,
+        'procedure_date': procedureDate,
+        'category': category,
+        'procedure_name': procedureName,
+        'indication': indication,
+        'summary': summary,
+        'author_detail': author == null ? null : {'id': author!.id, 'email': author!.email, 'full_name': author!.fullName},
+        'version': version,
+        'patient_reference_code': patientReferenceCode,
+        'department_name': departmentName,
+        'operating_room': operatingRoom,
+        'preoperative_diagnosis': preoperativeDiagnosis,
+        'procedure_performed': procedurePerformed,
+        'dictation_transcript': dictationTranscript,
+      };
+
   factory Procedure.fromJson(Map<String, dynamic> json) => Procedure(
         id: '${json['id']}',
         reference: '${json['reference'] ?? ''}',
@@ -143,3 +162,4 @@ class ProcedureSubmitException implements Exception {
   @override
   String toString() => 'ProcedureSubmitException: $message';
 }
+

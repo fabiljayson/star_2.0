@@ -360,7 +360,7 @@ def build_surgeon_analytics(
     if procedure_name:
         base_qs = base_qs.filter(procedure_name__icontains=procedure_name)
 
-    period_qs = base_qs.filter(procedure_date__gte=start, procedure_date__lte=end)
+    period_qs = base_qs.filter(procedure_date__gte=start, procedure_date__lte=end).prefetch_related("participants")
     prev_qs = base_qs.filter(procedure_date__gte=prev_start, procedure_date__lte=prev_end)
     records = list(period_qs.order_by("-procedure_date", "-created_at"))
     prev_records = list(prev_qs)
@@ -435,6 +435,48 @@ def build_surgeon_analytics(
                 "flagged_percent": _percent(row["flagged"], cases),
             }
         )
+
+    category_map = {}
+    for p in records:
+        label = p.get_category_display() if hasattr(p, "get_category_display") else (p.category or "other")
+        category_map[label] = category_map.get(label, 0) + 1
+    case_mix = [
+        {"label": k, "count": v, "percent": _percent(v, total_cases)}
+        for k, v in sorted(category_map.items(), key=lambda kv: (-kv[1], kv[0].lower()))
+    ]
+    active_days = len({p.procedure_date.isoformat() for p in records})
+    complexity_profile = [
+        {"label": "Emergency / trauma cases", "count": sum(1 for p in records if p.category in {"emergency", "trauma"}), "percent": _percent(sum(1 for p in records if p.category in {"emergency", "trauma"}), total_cases)},
+        {"label": "Cases with complications recorded", "count": sum(1 for p in records if (p.complications or "").strip()), "percent": _percent(sum(1 for p in records if (p.complications or "").strip()), total_cases)},
+        {"label": "Cases with postoperative notes", "count": sum(1 for p in records if (p.postoperative or "").strip()), "percent": _percent(sum(1 for p in records if (p.postoperative or "").strip()), total_cases)},
+        {"label": "Primary operator (author is primary)", "count": sum(1 for p in records if any(getattr(part, "role", "") == "primary_operator" and str(part.user_id) == str(p.author_id) for part in p.participants.all())), "percent": _percent(sum(1 for p in records if any(getattr(part, "role", "") == "primary_operator" and str(part.user_id) == str(p.author_id) for part in p.participants.all())), total_cases)},
+    ]
+    experience_profile = {
+        "unique_procedures": len(proc_map),
+        "active_days": active_days,
+        "latest_case_date": max((p.procedure_date.isoformat() for p in records), default=None),
+        "average_cases_per_active_day": round((total_cases / active_days), 2) if active_days else 0,
+    }
+
+    # scope label used by comparisons/response
+    scope_label = scope.surgeon_name or scope.department_name or scope.institution_name or "My cases"
+    if scope.level == "department" and scope.department_name:
+        scope_label = scope.department_name
+    elif scope.level == "institution" and scope.institution_name:
+        scope_label = scope.institution_name
+
+    dept_total = len(dept_records)
+    dept_flagged = sum(1 for p in dept_records if p.is_flagged)
+    dept_approved = sum(1 for p in dept_records if p.status == ProcedureStatus.APPROVED)
+    comparison = {
+        "scope_label": scope_label,
+        "comparison_label": scope.department_name or scope.institution_name or "Wider scope",
+        "metrics": [
+            {"label": "Cases", "scope_value": total_cases, "comparison_value": dept_total},
+            {"label": "Flagged %", "scope_value": flagged_percent, "comparison_value": _percent(dept_flagged, dept_total)},
+            {"label": "Completion %", "scope_value": completion_percent, "comparison_value": _percent(dept_approved, dept_total)},
+        ],
+    }
 
     by_surgeon_map = {}
     for p in records:
@@ -580,12 +622,6 @@ def build_surgeon_analytics(
         if name
     ]
 
-    scope_label = scope.surgeon_name or scope.department_name or scope.institution_name or "My cases"
-    if scope.level == "department" and scope.department_name:
-        scope_label = scope.department_name
-    elif scope.level == "institution" and scope.institution_name:
-        scope_label = scope.institution_name
-
     competency_progression = []
     for uid, t in training_by_user.items():
         person = next((r for r in by_surgeon if r["surgeon_id"] == uid), None)
@@ -644,6 +680,10 @@ def build_surgeon_analytics(
         "volume_by_date": volume_by_date,
         "procedure_distribution": procedure_distribution,
         "practice_adoption": _practice_stats(records, dept_records, prev_records),
+        "case_mix": case_mix,
+        "complexity_profile": complexity_profile,
+        "experience_profile": experience_profile,
+        "comparison": comparison,
         "by_surgeon": by_surgeon,
         "by_procedure_type": by_procedure_type,
         "trainee_vs_supervisor": trainee_vs_supervisor,

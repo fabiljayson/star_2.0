@@ -22,7 +22,8 @@ class _DashboardCounts {
   final Map<String, int> statusCounts;
   final int total;
   final int unreadNotifications;
-  _DashboardCounts(this.statusCounts, this.total, this.unreadNotifications);
+  final String roleHint;
+  _DashboardCounts(this.statusCounts, this.total, this.unreadNotifications, this.roleHint);
 }
 
 class _DashboardPageState extends State<DashboardPage> {

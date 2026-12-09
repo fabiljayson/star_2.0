@@ -308,7 +308,50 @@ export function AnalyticsDashboardPage() {
                   </tbody>
                 </table>
               </div>
+              <p className="field__hint">Explore opens the logbook filtered to records matching the selected practice signal.</p>
             </Card>
+          )}
+
+          {view === 'overview' && (
+            <div className="account-grid">
+              <Card title="Case mix / complexity">
+                {(data.case_mix?.length ?? 0) > 0 ? (
+                  <div className="analytics-bars">
+                    {data.case_mix!.map((row) => (
+                      <div key={row.label} className="analytics-bar-row">
+                        <div className="analytics-bar-row__meta"><span>{row.label}</span><strong>{row.count} ({percentLabel(row.percent)})</strong></div>
+                        <div className="analytics-bar-track" aria-hidden="true"><div className="analytics-bar-fill" style={{ width: barWidth(row.count, data.case_volume.total || 1) }} /></div>
+                      </div>
+                    ))}
+                  </div>
+                ) : <p className="field__hint">No case-mix data in the selected period.</p>}
+                {(data.complexity_profile?.length ?? 0) > 0 && (
+                  <div className="data-table-wrap" style={{ marginTop: 12 }}>
+                    <table className="data-table"><thead><tr><th>Complexity/experience signal</th><th className="num">Count</th><th className="num">%</th></tr></thead>
+                      <tbody>{data.complexity_profile!.map((row) => (<tr key={row.label}><td>{row.label}</td><td className="num">{row.count}</td><td className="num">{percentLabel(row.percent)}</td></tr>))}</tbody>
+                    </table>
+                  </div>
+                )}
+              </Card>
+
+              <Card title="Experience & comparison">
+                {data.experience_profile && (
+                  <ul className="role-list">
+                    <li><strong>Unique procedures</strong><span className="field__hint">{data.experience_profile.unique_procedures}</span></li>
+                    <li><strong>Active operating days</strong><span className="field__hint">{data.experience_profile.active_days}</span></li>
+                    <li><strong>Avg cases / active day</strong><span className="field__hint">{data.experience_profile.average_cases_per_active_day.toFixed(2)}</span></li>
+                    <li><strong>Latest case</strong><span className="field__hint">{data.experience_profile.latest_case_date ? formatDate(data.experience_profile.latest_case_date) : '-'}</span></li>
+                  </ul>
+                )}
+                {data.comparison && (
+                  <div className="data-table-wrap" style={{ marginTop: 12 }}>
+                    <table className="data-table"><thead><tr><th>Metric</th><th className="num">{data.comparison.scope_label}</th><th className="num">{data.comparison.comparison_label}</th></tr></thead>
+                      <tbody>{data.comparison.metrics.map((m) => (<tr key={m.label}><td>{m.label}</td><td className="num">{typeof m.scope_value === 'number' && m.label.includes('%') ? percentLabel(m.scope_value) : m.scope_value}</td><td className="num">{typeof m.comparison_value === 'number' && m.label.includes('%') ? percentLabel(m.comparison_value) : m.comparison_value}</td></tr>))}</tbody>
+                    </table>
+                  </div>
+                )}
+              </Card>
+            </div>
           )}          {view === 'by_surgeon' && (
             <Card title="Surgeon comparison">
               {data.by_surgeon.length === 0 ? <EmptyState title="No surgeons" message="No surgeon data in scope." /> : (
@@ -362,7 +405,7 @@ export function AnalyticsDashboardPage() {
                           <tr key={row.surgeon_id}>
                             <td>{row.surgeon_name}</td>
                             <td>{row.latest_overall_level ?? '-'}</td>
-                            <td>{row.items.map((i) => ${i.competency}: ).join(' • ')}</td>
+                            <td>{row.items.map((i) => `${i.competency}: ${i.overall_level ?? i.status}`).join(' • ')}</td>
                           </tr>
                         ))}
                       </tbody>

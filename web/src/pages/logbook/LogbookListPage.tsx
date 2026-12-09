@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import { Badge } from '../../components/Badge'
 import { Button } from '../../components/Button'
 import { EmptyState } from '../../components/EmptyState'
@@ -11,27 +11,47 @@ import { formatDate } from '../../lib/format'
 import type { Page, SurgicalProcedure } from '../../lib/types'
 import { PROCEDURE_STATUSES, statusMeta } from '../../lib/status'
 
-function buildQuery(status: string, mine: boolean, search: string, page: number): string {
+function buildQuery(status: string, mine: boolean, search: string, practice: string, page: number): string {
   const params = new URLSearchParams()
   if (status) params.set('status', status)
   if (mine) params.set('mine', '1')
   if (search.trim()) params.set('search', search.trim())
+  if (practice) params.set('practice', practice)
   if (page > 1) params.set('page', String(page))
   const qs = params.toString()
   return qs ? `?${qs}` : ''
 }
 
+const PRACTICE_LABELS: Record<string, string> = {
+  preop_diagnosis_recorded: 'Preoperative diagnosis recorded',
+  procedure_performed_recorded: 'Procedure performed recorded',
+  patient_reference_linked: 'Patient reference linked',
+  approved_logbook_entry: 'Approved logbook entry',
+}
+
 export function LogbookListPage() {
-  const [status, setStatus] = useState('')
-  const [mine, setMine] = useState(false)
-  const [search, setSearch] = useState('')
-  const [appliedSearch, setAppliedSearch] = useState('')
-  const [page, setPage] = useState(1)
+  const [params, setParams] = useSearchParams()
+  const [status, setStatus] = useState(params.get('status') ?? '')
+  const [mine, setMine] = useState(params.get('mine') === '1' || params.get('mine') === 'true')
+  const [search, setSearch] = useState(params.get('search') ?? '')
+  const [appliedSearch, setAppliedSearch] = useState(params.get('search') ?? '')
+  const [practice, setPractice] = useState(params.get('practice') ?? '')
+  const [page, setPage] = useState(Number(params.get('page') ?? '1') || 1)
+
+  useEffect(() => {
+    const next = new URLSearchParams()
+    if (status) next.set('status', status)
+    if (mine) next.set('mine', '1')
+    if (appliedSearch.trim()) next.set('search', appliedSearch.trim())
+    if (practice) next.set('practice', practice)
+    if (page > 1) next.set('page', String(page))
+    setParams(next, { replace: true })
+  }, [status, mine, appliedSearch, practice, page, setParams])
 
   const query = useQuery({
-    queryKey: ['procedures', status, mine, appliedSearch, page],
+    queryKey: ['procedures', status, mine, appliedSearch, practice, page],
     queryFn: () =>
-      apiFetch<Page<SurgicalProcedure>>(`/procedures/${buildQuery(status, mine, appliedSearch, page)}`),
+      apiFetch<Page<SurgicalProcedure>>(`/procedures/${buildQuery(status, mine, appliedSearch, practice, page)}`),
   })
 
   const results = query.data?.results ?? []
@@ -50,6 +70,7 @@ export function LogbookListPage() {
     setMine(false)
     setSearch('')
     setAppliedSearch('')
+    setPractice('')
     setPage(1)
   }
 
@@ -110,10 +131,20 @@ export function LogbookListPage() {
         <Button type="submit" variant="secondary" size="sm">
           Apply
         </Button>
+        {practice && (
+          <label className="field">
+            <span className="field__label">Practice signal</span>
+            <select className="field__control" value={practice} onChange={(event) => { setPractice(event.target.value); setPage(1) }}>
+              <option value="">All practices</option>
+              {Object.entries(PRACTICE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+          </label>
+        )}
         <Button type="button" variant="ghost" size="sm" onClick={resetFilters}>
           Reset
         </Button>
       </form>
+      {practice && <p className="field__hint">Showing records matching analytics practice signal: <strong>{PRACTICE_LABELS[practice] ?? practice}</strong>.</p>}
 
       {query.isPending ? (
         <div className="page-loading" role="status">

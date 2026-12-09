@@ -146,6 +146,15 @@ class ProcedureListCreateView(generics.ListCreateAPIView):
             )
         if params.get("mine") in {"1", "true", "True"}:
             qs = qs.filter(author=self.request.user)
+        practice = params.get("practice")
+        if practice == "preop_diagnosis_recorded":
+            qs = qs.exclude(preoperative_diagnosis="")
+        elif practice == "procedure_performed_recorded":
+            qs = qs.exclude(procedure_performed="")
+        elif practice == "patient_reference_linked":
+            qs = qs.filter(patient_reference__isnull=False)
+        elif practice == "approved_logbook_entry":
+            qs = qs.filter(status=ProcedureStatus.APPROVED)
         return qs
 
     def perform_create(self, serializer):
@@ -529,3 +538,33 @@ class ProcedureTranscribeView(views.APIView):
                 "saved_to": "dictation_transcript",
             }
         )
+
+
+class ProcedureDictationTranscriptView(views.APIView):
+    """Save a simulated dictation transcript without audio upload."""
+
+    def post(self, request, pk):
+        procedure = _get_visible_procedure(request, pk)
+        if procedure.author_id != request.user.pk:
+            raise exceptions.PermissionDenied("Only the record author can edit dictation for this record.")
+        if not procedure.is_editable:
+            raise exceptions.ValidationError({"status": f"Records in status '{procedure.status}' are locked for dictation."})
+        text = str(request.data.get("text") or "").strip()
+        if not text:
+            raise exceptions.ValidationError({"text": "This field is required."})
+        if len(text) > 10000:
+            raise exceptions.ValidationError({"text": "Transcript is too long (max 10000 characters)."})
+        simulated = bool(request.data.get("simulated", True))
+        prefix = "[SIMULATED DICTATION - REVIEW REQUIRED] "
+        stored = text if text.startswith("[") else (prefix + text if simulated else text)
+        procedure.dictation_transcript = stored
+        procedure.save(update_fields=["dictation_transcript", "updated_at"])
+        record_audit(
+            request=request,
+            action=AuditEvent.Action.TRANSCRIPTION_COMPLETED,
+            object_type="surgical_procedure",
+            object_pk=procedure.pk,
+            institution=procedure.institution,
+            metadata={"reference": procedure.reference, "simulated": simulated, "source": "text", "length": len(stored)},
+        )
+        return Response({"text": stored, "simulated": simulated, "saved_to": "dictation_transcript"}, status=status.HTTP_200_OK)

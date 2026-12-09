@@ -69,4 +69,10 @@ urlpatterns = [
         views.ProcedureTranscribeView.as_view(),
         name="procedure-transcribe",
     ),
+
+    path(
+        "procedures/<uuid:pk>/dictation/",
+        views.ProcedureDictationTranscriptView.as_view(),
+        name="procedure-dictation",
+    ),
 ]

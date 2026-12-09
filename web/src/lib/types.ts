@@ -846,6 +846,10 @@ export type SurgeonAnalytics = {
   volume_by_date: AnalyticsVolumePoint[]
   procedure_distribution: AnalyticsProcedureRow[]
   practice_adoption: AnalyticsPracticeRow[]
+  case_mix?: AnalyticsDistribution[]
+  complexity_profile?: Array<{ label: string; count: number; percent: number }>
+  experience_profile?: { unique_procedures: number; active_days: number; latest_case_date: string | null; average_cases_per_active_day: number }
+  comparison?: { scope_label: string; comparison_label: string; metrics: Array<{ label: string; scope_value: number; comparison_value: number }> }
   by_surgeon: AnalyticsSurgeonRow[]
   by_procedure_type: Array<{
     procedure: string
