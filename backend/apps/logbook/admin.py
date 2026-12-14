@@ -9,6 +9,23 @@ from .models import (
     SurgicalProcedure,
 )
 
+POST_OP_REPORT_FIELDS = (
+    "indication_preop",
+    "indication_postop",
+    "anaesthesia_type",
+    "anaesthesia_type_other",
+    "operative_findings",
+    "steps_performed",
+    "procedure_performed",
+    "postoperative",
+)
+
+
+class ProcedureParticipantInline(admin.TabularInline):
+    model = ProcedureParticipant
+    extra = 0
+    fields = ("user", "external_name", "external_title", "role")
+
 
 @admin.register(SurgicalProcedure)
 class SurgicalProcedureAdmin(admin.ModelAdmin):
@@ -23,6 +40,22 @@ class SurgicalProcedureAdmin(admin.ModelAdmin):
     search_fields = ("reference", "procedure_name")
     ordering = ("-procedure_date",)
     readonly_fields = ("reference", "version", "author", "created_at", "updated_at")
+    inlines = (ProcedureParticipantInline,)
+
+    def get_fieldsets(self, request, obj=None):
+        report = set(POST_OP_REPORT_FIELDS)
+        other = tuple(
+            field.name
+            for field in SurgicalProcedure._meta.fields
+            if field.name not in report
+        )
+        return (
+            ("Record", {"fields": other}),
+            (
+                "Post-op report",
+                {"fields": POST_OP_REPORT_FIELDS, "classes": ("wide",)},
+            ),
+        )
 
 
 @admin.register(PatientReference)
@@ -35,8 +68,8 @@ class PatientReferenceAdmin(admin.ModelAdmin):
 
 @admin.register(ProcedureParticipant)
 class ProcedureParticipantAdmin(admin.ModelAdmin):
-    list_display = ("procedure", "user", "role")
-    search_fields = ("user__email", "procedure__reference")
+    list_display = ("procedure", "user", "external_name", "role")
+    search_fields = ("user__email", "external_name", "procedure__reference")
 
 
 @admin.register(ReviewDecision)

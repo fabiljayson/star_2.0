@@ -59,7 +59,7 @@ def _payload(**overrides):
         "procedure_date": "2026-09-20",
         "procedure_name": "Inguinal hernia repair",
         "category": "elective",
-        "indication": "Reducible right inguinal hernia",
+        "indication_preop": "Reducible right inguinal hernia",
         "summary": "Open Lichtenstein repair, mesh placed.",
     }
     payload.update(overrides)

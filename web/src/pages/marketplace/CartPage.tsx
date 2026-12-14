@@ -141,7 +141,8 @@ export function CartPage() {
       )}
 
       <Card title={`${items.length} item${items.length === 1 ? '' : 's'}`}>
-        <table className="data-table">
+        <div className="data-table-wrap">
+          <table className="data-table">
           <thead>
             <tr>
               <th>Product</th>
@@ -189,7 +190,8 @@ export function CartPage() {
               </tr>
             ))}
           </tbody>
-        </table>
+          </table>
+        </div>
         <div className="order-summary">
           <span>Subtotal</span>
           <span>{formatMoney(total, currency)}</span>
