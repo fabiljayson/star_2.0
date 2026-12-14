@@ -4,14 +4,14 @@ import uuid as uuid_lib
 
 from django.db import IntegrityError
 from django.db.models import QuerySet
-from django.http import FileResponse
+from django.http import FileResponse, HttpResponse
 from rest_framework import exceptions, generics, status, views
 from rest_framework.response import Response
 
 from apps.core.audit import record_audit
 from apps.core.models import AuditEvent
 
-from . import services, transcription
+from . import reporting, services, transcription
 from .models import (
     Attachment,
     PatientReference,
@@ -45,7 +45,9 @@ def _get_visible_procedure(request, pk) -> SurgicalProcedure:
     probing never discloses another institution's record existence.
     """
     procedure = (
-        services.visible_procedures(request.user).filter(pk=pk).select_related(
+        services.visible_procedures(request.user)
+        .filter(pk=pk)
+        .select_related(
             "institution", "department", "specialty", "patient_reference", "author"
         )
         .prefetch_related("participants__user")
@@ -116,7 +118,7 @@ class PatientReferenceDetailView(generics.RetrieveUpdateAPIView):
 # ── Surgical procedures ────────────────────────────────────────────────
 class ProcedureListCreateView(generics.ListCreateAPIView):
     serializer_class = SurgicalProcedureSerializer
-    search_fields = ["reference", "procedure_name", "indication"]
+    search_fields = ["reference", "procedure_name", "indication_preop"]
     ordering_fields = ["procedure_date", "created_at", "status", "reference"]
     ordering = ["-procedure_date", "-created_at"]
     filterset_fields = [
@@ -192,6 +194,7 @@ class ProcedureDetailView(generics.RetrieveUpdateAPIView):
             validated_data=serializer.validated_data,
             request=self.request,
         )
+        serializer.sync_participants(instance)
 
 
 # ── Participants ───────────────────────────────────────────────────────
@@ -332,6 +335,27 @@ class ProcedureVersionsView(views.APIView):
             procedure.note_versions.select_related("changed_by"), many=True
         )
         return Response(serializer.data)
+
+
+# ── Post-op report ─────────────────────────────────────────────────────
+class ProcedurePostOpReportView(views.APIView):
+    """Read the ten ordered post-operative report sections."""
+
+    def get(self, request, pk):
+        procedure = _get_visible_procedure(request, pk)
+        return Response(reporting.build_post_op_report(procedure))
+
+
+class ProcedurePostOpReportPdfView(views.APIView):
+    def get(self, request, pk):
+        procedure = _get_visible_procedure(request, pk)
+        content = reporting.render_post_op_report_pdf(procedure)
+        response = HttpResponse(content, content_type="application/pdf")
+        response["Content-Disposition"] = (
+            f'attachment; filename="post-op-report-{procedure.reference}.pdf"'
+        )
+        response["Cache-Control"] = "private, no-store"
+        return response
 
 
 # ── Attachments ────────────────────────────────────────────────────────
