@@ -1683,8 +1683,8 @@ img.brand__mark {
 }
 
 .qty-input {
-  min-height: 36px;
-  width: 76px;
+  min-height: 44px;
+  width: 84px;
   padding: 4px var(--space-sm);
 }
 
@@ -1944,7 +1944,7 @@ img.brand__mark {
   padding: var(--space-sm) var(--space-lg);
   border-radius: var(--radius-pill);
   cursor: pointer;
-  min-height: 40px;
+  min-height: 44px;
   transition:
     background var(--motion-fast) ease,
     color var(--motion-fast) ease;
