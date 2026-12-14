@@ -2201,6 +2201,24 @@ img.brand__mark {
   gap: var(--space-sm);
 }
 
+/* ── Narrow phones (≤480px) ── */
+@media (max-width: 480px) {
+  /* Topbar: keep avatar + name, drop the role line to stop the row crowding */
+  .user-chip__role {
+    display: none;
+  }
+
+  /* Auth screens: reclaim vertical space for short viewports */
+  .auth-card {
+    padding: var(--space-lg);
+  }
+
+  /* Definition lists: stack label above value instead of a squeezed two-column grid */
+  .definition-list {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* ── Printable policy text ── */
 @media print {
   .app-topbar,
