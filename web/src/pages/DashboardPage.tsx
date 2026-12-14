@@ -338,7 +338,7 @@ export function DashboardPage() {
                     <li key={a.id}>
                       <Link to={`/training/assessments/${a.id}`} className="record-inline">
                         <span>
-                          <strong>{a.competency_detail?.title ?? 'Assessment'}</strong>
+                          <strong>{a.competency_code || 'Assessment'}</strong>
                           <span className="field__hint">{a.status} • {a.overall_level}</span>
                         </span>
                         <Badge tone={a.status === 'approved' ? 'success' : a.status === 'needs_correction' ? 'warning' : 'info'}>{a.status}</Badge>
@@ -423,7 +423,7 @@ export function DashboardPage() {
             </ul>
           )}
           {isSupplier && subscriptionQuery.data && (
-            <p className="field__hint">Seller subscription: <strong>{subscriptionQuery.data.status}</strong>{subscriptionQuery.data.current_period_end ? ` (ends ${formatDate(subscriptionQuery.data.current_period_end)})` : ''}. <Link to="/marketplace/subscription">Manage plan</Link></p>
+            <p className="field__hint">Seller subscription: <strong>{subscriptionQuery.data.status}</strong>{subscriptionQuery.data.expires_at ? ` (ends ${formatDate(subscriptionQuery.data.expires_at)})` : ''}. <Link to="/marketplace/subscription">Manage plan</Link></p>
           )}
         </Card>
       )}

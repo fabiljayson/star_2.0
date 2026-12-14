@@ -183,6 +183,7 @@ export type SurgicalProcedure = {
   postoperative: string
   training_objectives: string
   dictation_transcript?: string
+  is_flagged: boolean
   author: string
   author_detail: UserSummary
   participants: ProcedureParticipant[]
@@ -632,6 +633,7 @@ export type Notification = {
 export type NotificationPreference = {
   category: NotificationCategoryValue
   in_app: boolean
+  email: boolean
 }
 
 // â”€â”€ Placement progress â”€â”€

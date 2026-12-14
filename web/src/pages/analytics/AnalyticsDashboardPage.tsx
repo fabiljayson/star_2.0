@@ -144,7 +144,9 @@ export function AnalyticsDashboardPage() {
     if (!applied.q) return true
     const q = applied.q.toLowerCase()
     return [row.reference, row.procedure, row.surgeon].some((v) => v.toLowerCase().includes(q))
-  })  return (
+  })
+
+  return (
     <div className="page">
       <header className="page__header">
         <div>

@@ -99,6 +99,7 @@ describe('AppShell', () => {
     // Marketplace accounts never see clinical navigation (scenario C hygiene).
     expect(NAV_ITEMS.map((item) => item.to)).toEqual([
       '/dashboard',
+      '/analytics',
       '/logbook',
       '/training',
       '/notifications',
