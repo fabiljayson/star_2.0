@@ -25,6 +25,7 @@ const VerifyEmailPage = lazy(() => import('./pages/VerifyEmailPage').then((m) =>
 const LogbookListPage = lazy(() => import('./pages/logbook/LogbookListPage').then((m) => ({ default: m.LogbookListPage })))
 const ProcedureCreatePage = lazy(() => import('./pages/logbook/ProcedureCreatePage').then((m) => ({ default: m.ProcedureCreatePage })))
 const ProcedureDetailPage = lazy(() => import('./pages/logbook/ProcedureDetailPage').then((m) => ({ default: m.ProcedureDetailPage })))
+const ProcedurePostOpReportPage = lazy(() => import('./pages/logbook/ProcedurePostOpReportPage').then((m) => ({ default: m.ProcedurePostOpReportPage })))
 const ReportsPage = lazy(() => import('./pages/reports/ReportsPage').then((m) => ({ default: m.ReportsPage })))
 const CatalogPage = lazy(() => import('./pages/marketplace/CatalogPage').then((m) => ({ default: m.CatalogPage })))
 const ProductDetailPage = lazy(() => import('./pages/marketplace/ProductDetailPage').then((m) => ({ default: m.ProductDetailPage })))
@@ -181,6 +182,7 @@ export default function App() {
           <Route path="/logbook" element={<Clinical><LogbookListPage /></Clinical>} />
           <Route path="/logbook/new" element={<Clinical><ProcedureCreatePage /></Clinical>} />
           <Route path="/logbook/:id" element={<Clinical><ProcedureDetailPage /></Clinical>} />
+          <Route path="/logbook/:id/report" element={<Clinical><ProcedurePostOpReportPage /></Clinical>} />
           <Route path="/reports" element={<Reporting><ReportsPage /></Reporting>} />
           <Route path="/marketplace" element={<CatalogPage />} />
           <Route path="/marketplace/subscription" element={<SubscriptionPage />} />

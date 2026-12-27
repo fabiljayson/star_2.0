@@ -436,6 +436,9 @@ export function ProcedureDetailPage() {
             Review…
           </Button>
         )}
+        <Link to={`/logbook/${procedure.id}/report`} className="btn btn--secondary">
+          Post-op report
+        </Link>
       </div>
 
       {canReview && (
