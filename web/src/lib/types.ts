@@ -1,4 +1,4 @@
-﻿export type RoleAssignment = {
+export type RoleAssignment = {
   id: string
   role: string
   institution: string | null
@@ -46,7 +46,7 @@ export type RegisterResponse = {
 
 export type MessageResponse = { message: string }
 
-// â”€â”€ Pagination â”€â”€
+// ── Pagination ──
 export type Page<T> = {
   count: number
   next: string | null
@@ -54,7 +54,7 @@ export type Page<T> = {
   results: T[]
 }
 
-// â”€â”€ Organizations â”€â”€
+// ── Organizations ──
 export type Institution = {
   id: string
   name: string
@@ -140,7 +140,7 @@ export type PatientReference = {
   is_active: boolean
 }
 
-// â”€â”€ Logbook â”€â”€
+// ── Logbook ──
 export type ProcedureStatusValue =
   | 'draft'
   | 'submitted'
@@ -259,7 +259,7 @@ export type ProcedureCreatePayload = {
   training_objectives?: string
 }
 
-// â”€â”€ Reports â”€â”€
+// ── Reports ──
 export type ReportStatusValue = 'pending' | 'running' | 'succeeded' | 'failed'
 
 export type ReportJob = {
@@ -279,7 +279,7 @@ export type ReportJob = {
   created_at: string
 }
 
-// â”€â”€ Marketplace â”€â”€
+// ── Marketplace ──
 export type ProductCategory = {
   id: string
   name: string
@@ -445,7 +445,7 @@ export type SupplierProfileValue = {
   created_at?: string
 }
 
-// â”€â”€ Seller subscription (M8) â”€â”€
+// ── Seller subscription (M8) ──
 export type SubscriptionPlanValue = 'monthly' | 'semiannual' | 'annual'
 
 export type SubscriptionPlanOption = {
@@ -502,7 +502,7 @@ export type SubscriptionPayment = {
   created_at: string
 }
 
-// â”€â”€ Training â”€â”€
+// ── Training ──
 export type PlacementStatusValue = 'active' | 'completed' | 'cancelled'
 
 export type TrainingPlacement = {
@@ -601,7 +601,7 @@ export type ExaminerAssignment = {
   created_at: string
 }
 
-// â”€â”€ Notifications â”€â”€
+// ── Notifications ──
 export type NotificationCategoryValue =
   | 'record_submitted'
   | 'review_assigned'
@@ -638,7 +638,7 @@ export type NotificationPreference = {
   email: boolean
 }
 
-// â”€â”€ Placement progress â”€â”€
+// ── Placement progress ──
 export type PlacementProgress = {
   placement_id: string
   procedures_performed: number
@@ -651,7 +651,7 @@ export type PlacementProgress = {
   placement_completion: number
 }
 
-// â”€â”€ Policies & Legal Center (Milestone 9) â”€â”€
+// ── Policies & Legal Center (Milestone 9) ──
 export type PolicyLanguage = 'en' | 'fr'
 
 export type PolicyPublishedVersion = {

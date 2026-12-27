@@ -1,4 +1,4 @@
-﻿import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useAuth } from '../../auth/context'
@@ -204,7 +204,7 @@ export function ProcedureDetailPage() {
   if (procedureQuery.isPending) {
     return (
       <div className="page-loading" role="status">
-        <Spinner size="md" label="Loading recordâ€¦" />
+        <Spinner size="md" label="Loading record…" />
       </div>
     )
   }
@@ -219,7 +219,7 @@ export function ProcedureDetailPage() {
             <h3 className="state-block__title">Record not found</h3>
             <p className="state-block__message">
               This record does not exist, or it belongs to an institution outside your
-              access â€” STAR never discloses whether a foreign record exists.
+              access — STAR never discloses whether a foreign record exists.
             </p>
             <Link to="/logbook" className="btn btn--secondary btn--sm">
               Back to logbook
@@ -351,12 +351,12 @@ export function ProcedureDetailPage() {
       <header className="page__header">
         <div>
           <Link to="/logbook" className="page__backlink">
-            â† Logbook
+            ← Logbook
           </Link>
           <h1 className="page__title">{procedure.procedure_name}</h1>
           <p className="page__subtitle">
-            {procedure.reference} Â· {formatDateTime(procedure.procedure_date)}
-            {procedure.institution_name ? ` Â· ${procedure.institution_name}` : ''}
+            {procedure.reference} · {formatDateTime(procedure.procedure_date)}
+            {procedure.institution_name ? ` · ${procedure.institution_name}` : ''}
           </p>
         </div>
         <div className="badge-row">
@@ -404,7 +404,7 @@ export function ProcedureDetailPage() {
               setReviewError(null)
             }}
           >
-            Reviewâ€¦
+            Review…
           </Button>
         )}
       </div>
@@ -657,23 +657,23 @@ export function ProcedureDetailPage() {
               </>
             )}
             <dt>Operating room</dt>
-            <dd>{procedure.operating_room || 'â€”'}</dd>
+            <dd>{procedure.operating_room || '—'}</dd>
             <dt>Preoperative diagnosis</dt>
-            <dd>{procedure.preoperative_diagnosis || 'â€”'}</dd>
+            <dd>{procedure.preoperative_diagnosis || '—'}</dd>
             <dt>Procedure performed</dt>
-            <dd>{procedure.procedure_performed || 'â€”'}</dd>
+            <dd>{procedure.procedure_performed || '—'}</dd>
             <dt>Preoperative indication</dt>
-            <dd>{procedure.indication_preop || 'â€”'}</dd>
+            <dd>{procedure.indication_preop || '—'}</dd>
             <dt>Postoperative indication</dt>
-            <dd>{procedure.indication_postop || 'â€”'}</dd>
+            <dd>{procedure.indication_postop || '—'}</dd>
             <dt>Summary</dt>
-            <dd>{procedure.summary || 'â€”'}</dd>
+            <dd>{procedure.summary || '—'}</dd>
             <dt>Complications</dt>
-            <dd>{procedure.complications || 'â€”'}</dd>
+            <dd>{procedure.complications || '—'}</dd>
             <dt>Postoperative</dt>
-            <dd>{procedure.postoperative || 'â€”'}</dd>
+            <dd>{procedure.postoperative || '—'}</dd>
             <dt>Objectives</dt>
-            <dd>{procedure.training_objectives || 'â€”'}</dd>
+            <dd>{procedure.training_objectives || '—'}</dd>
           </dl>
         </Card>
       )}
@@ -682,12 +682,12 @@ export function ProcedureDetailPage() {
         <Card title="Voice dictation">
           <p className="field__hint">
             Record a dictation and generate a draft transcript. Audio is validated then
-            discarded â€” never stored. The transcript never replaces your text: you review it
+            discarded — never stored. The transcript never replaces your text: you review it
             and save explicitly.
           </p>
           {transcribeError && (
             <p className="form-alert" role="alert">
-              {transcribeError} Your draft is untouched â€” you can keep writing the summary
+              {transcribeError} Your draft is untouched — you can keep writing the summary
               manually.
             </p>
           )}
@@ -710,7 +710,7 @@ export function ProcedureDetailPage() {
                   onChange={(event) => setLanguage(event.target.value)}
                 >
                   <option value="en">English</option>
-                  <option value="fr">FranÃ§ais</option>
+                  <option value="fr">Français</option>
                 </select>
               </label>
             </div>
@@ -828,7 +828,7 @@ export function ProcedureDetailPage() {
                     <ul className="search-results">
                       {searchResults.slice(0, 5).map((candidate) => (
                         <li key={candidate.id}>
-                          {candidate.full_name} â€” {candidate.email}
+                          {candidate.full_name} — {candidate.email}
                         </li>
                       ))}
                     </ul>
@@ -859,8 +859,8 @@ export function ProcedureDetailPage() {
                   <span className="attachment-row__meta">
                     <strong>{attachment.original_name}</strong>
                     <span className="field__hint">
-                      {formatBytes(attachment.size_bytes)} Â·{' '}
-                      {formatDateTime(attachment.created_at)} Â·{' '}
+                      {formatBytes(attachment.size_bytes)} ·{' '}
+                      {formatDateTime(attachment.created_at)} ·{' '}
                       {attachment.uploaded_by_detail.full_name}
                     </span>
                   </span>
@@ -948,7 +948,7 @@ export function ProcedureDetailPage() {
                       {review.decision.replaceAll('_', ' ')}
                     </Badge>
                     <span className="field__hint">
-                      {review.reviewer_detail?.full_name ?? 'System'} Â·{' '}
+                      {review.reviewer_detail?.full_name ?? 'System'} ·{' '}
                       {formatDateTime(review.created_at)}
                     </span>
                   </span>
@@ -969,12 +969,12 @@ export function ProcedureDetailPage() {
                   <span className="badge-row">
                     <Badge tone="neutral">v{version.version}</Badge>
                     <span className="field__hint">
-                      {version.change_kind} Â· {formatDateTime(version.created_at)}
+                      {version.change_kind} · {formatDateTime(version.created_at)}
                     </span>
                   </span>
                   <span className="role-list__org">
                     {version.changed_by_detail?.full_name ?? 'System'}
-                    {version.change_summary ? ` â€” ${version.change_summary}` : ''}
+                    {version.change_summary ? ` — ${version.change_summary}` : ''}
                   </span>
                 </li>
               ))}
@@ -1012,7 +1012,7 @@ export function ProcedureDetailPage() {
             </p>
           )}
           <p className="field__hint">
-            Record {procedure.reference} â€” decision:{' '}
+            Record {procedure.reference} — decision:{' '}
             <strong>
               {REVIEW_DECISIONS.find((item) => item.value === reviewModal)?.label}
             </strong>
