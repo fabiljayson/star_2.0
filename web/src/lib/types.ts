@@ -149,14 +149,53 @@ export type ProcedureStatusValue =
   | 'returned'
   | 'archived'
 
-export type ParticipantRoleValue = 'primary_operator' | 'assistant' | 'observer'
+export type ParticipantRoleValue =
+  | 'primary_operator'
+  | 'assistant'
+  | 'observer'
+  | 'anaesthetist'
+  | 'anaesthesia_nurse'
+
+export type AnaesthesiaTypeValue =
+  | ''
+  | 'general'
+  | 'spinal'
+  | 'epidural'
+  | 'regional_block'
+  | 'local'
+  | 'sedation'
+  | 'combined'
+  | 'other'
 
 export type ProcedureParticipant = {
   id: string
-  user: string
-  user_detail: UserSummary
+  /** null for staff outside STAR (external_name/external_title are set instead). */
+  user: string | null
+  user_detail: UserSummary | null
+  external_name: string
+  external_title: string
   role: ParticipantRoleValue
   created_at: string
+}
+
+/** One team row as written through the nested `participants` field. */
+export type ParticipantWrite =
+  | { user: string; role: ParticipantRoleValue }
+  | { external_name: string; external_title: string; role: ParticipantRoleValue }
+
+export type PostOpReportSection = {
+  key: string
+  label_fr: string
+  label_en: string
+  value: string
+}
+
+export type PostOpReport = {
+  procedure_id: string
+  reference: string
+  status: ProcedureStatusValue
+  version: number
+  sections: PostOpReportSection[]
 }
 
 export type SurgicalProcedure = {
@@ -179,6 +218,10 @@ export type SurgicalProcedure = {
   procedure_performed: string
   indication_preop: string
   indication_postop: string
+  operative_findings: string
+  steps_performed: string
+  anaesthesia_type: AnaesthesiaTypeValue
+  anaesthesia_type_other: string
   summary: string
   complications: string
   postoperative: string

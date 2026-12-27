@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState, type FormEvent } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { useEffect, useState, type FormEvent } from 'react'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../auth/context'
 import { Badge } from '../../components/Badge'
 import { Button } from '../../components/Button'
@@ -11,16 +11,30 @@ import { Spinner } from '../../components/Spinner'
 import { ApiError, apiFetch } from '../../lib/api'
 import { downloadFile } from '../../lib/download'
 import { formatBytes, formatDateTime } from '../../lib/format'
+import {
+  anaesthesiaLabel,
+  canSearchUserDirectory,
+  EMPTY_POST_OP,
+  fieldErrorsFrom,
+  postOpPayload,
+  roleLabel,
+  teamFromParticipants,
+  teamPayload,
+  validatePostOp,
+  validateTeam,
+  type PostOpFormValues,
+  type TeamMemberDraft,
+} from '../../lib/postOp'
 import type {
-  Page,
   ProcedureAttachment,
   ProcedureReview,
   ProcedureVersion,
   SurgicalProcedure,
   TranscriptionResult,
-  UserSummary,
 } from '../../lib/types'
 import { statusMeta } from '../../lib/status'
+import { PostOpFields } from './PostOpFields'
+import { TeamEditor } from './TeamEditor'
 
 const EDITABLE_STATUSES = new Set(['draft', 'returned', 'approved'])
 
@@ -36,6 +50,7 @@ export function ProcedureDetailPage() {
   const { id = '' } = useParams()
   const { user } = useAuth()
   const queryClient = useQueryClient()
+  const [searchParams, setSearchParams] = useSearchParams()
 
   const [editing, setEditing] = useState(false)
   const [form, setForm] = useState({
@@ -44,14 +59,15 @@ export function ProcedureDetailPage() {
     procedure_name: '',
     operating_room: '',
     preoperative_diagnosis: '',
-    procedure_performed: '',
-    indication_preop: '',
-    indication_postop: '',
     summary: '',
     complications: '',
-    postoperative: '',
     training_objectives: '',
   })
+  const [postOp, setPostOp] = useState<PostOpFormValues>(EMPTY_POST_OP)
+  const [team, setTeam] = useState<TeamMemberDraft[]>([])
+  const [teamDirty, setTeamDirty] = useState(false)
+  const [teamErrors, setTeamErrors] = useState<Record<string, string>>({})
+  const [editFieldErrors, setEditFieldErrors] = useState<Record<string, string>>({})
   const [editError, setEditError] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const [reviewModal, setReviewModal] = useState<string | null>(null)
@@ -62,8 +78,6 @@ export function ProcedureDetailPage() {
   const [audioFile, setAudioFile] = useState<File | null>(null)
   const [language, setLanguage] = useState('en')
   const [uploadFile, setUploadFile] = useState<File | null>(null)
-  const [userSearch, setUserSearch] = useState('')
-  const [participantRole, setParticipantRole] = useState('observer')
 
   const procedureQuery = useQuery({
     queryKey: ['procedure', id],
@@ -85,11 +99,6 @@ export function ProcedureDetailPage() {
     queryFn: () => apiFetch<ProcedureVersion[]>(`/procedures/${id}/versions/`),
     enabled: Boolean(id),
   })
-  const userSearchQuery = useQuery({
-    queryKey: ['users-search', userSearch],
-    queryFn: () => apiFetch<Page<UserSummary>>(`/users/?search=${encodeURIComponent(userSearch)}`),
-    enabled: userSearch.trim().length >= 2,
-  })
 
   const invalidate = (): void => {
     void queryClient.invalidateQueries({ queryKey: ['procedure', id] })
@@ -97,6 +106,7 @@ export function ProcedureDetailPage() {
     void queryClient.invalidateQueries({ queryKey: ['procedure-attachments', id] })
     void queryClient.invalidateQueries({ queryKey: ['procedure-reviews', id] })
     void queryClient.invalidateQueries({ queryKey: ['procedure-versions', id] })
+    void queryClient.invalidateQueries({ queryKey: ['post-op-report', id] })
   }
 
   const actionErrorOf = (error: unknown): string =>
@@ -114,9 +124,15 @@ export function ProcedureDetailPage() {
     onSuccess: () => {
       setEditing(false)
       setEditError(null)
+      setEditFieldErrors({})
+      setTeamDirty(false)
       invalidate()
     },
-    onError: (error) => setEditError(actionErrorOf(error)),
+    onError: (error) => {
+      const mapped = error instanceof ApiError ? fieldErrorsFrom(error.details) : {}
+      setEditFieldErrors(mapped)
+      setEditError(mapped.participants ?? mapped.non_field_errors ?? actionErrorOf(error))
+    },
   })
 
   const archiveMutation = useMutation({
@@ -183,23 +199,45 @@ export function ProcedureDetailPage() {
     onError: (error) => setActionError(actionErrorOf(error)),
   })
 
-  const addParticipantMutation = useMutation({
-    mutationFn: (payload: { user: string; role: string }) =>
-      apiFetch(`/procedures/${id}/participants/`, { method: 'POST', body: payload }),
-    onSuccess: () => {
-      setUserSearch('')
-      setActionError(null)
-      invalidate()
-    },
-    onError: (error) => setActionError(actionErrorOf(error)),
-  })
+  const procedureData = procedureQuery.data
+  const wantsEdit = searchParams.get('edit') === '1'
+  useEffect(() => {
+    if (!wantsEdit || !procedureData || editing) return
+    const mayEdit =
+      user?.id === procedureData.author && EDITABLE_STATUSES.has(procedureData.status)
+    if (mayEdit) openEditor(procedureData)
+    setSearchParams({}, { replace: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wantsEdit, procedureData, user?.id])
 
-  const removeParticipantMutation = useMutation({
-    mutationFn: (participantId: string) =>
-      apiFetch<void>(`/procedures/${id}/participants/${participantId}/`, { method: 'DELETE' }),
-    onSuccess: invalidate,
-    onError: (error) => setActionError(actionErrorOf(error)),
-  })
+  function openEditor(current: SurgicalProcedure): void {
+    setForm({
+      procedure_date: current.procedure_date,
+      category: current.category,
+      procedure_name: current.procedure_name,
+      operating_room: current.operating_room,
+      preoperative_diagnosis: current.preoperative_diagnosis,
+      summary: current.summary,
+      complications: current.complications,
+      training_objectives: current.training_objectives,
+    })
+    setPostOp({
+      indication_preop: current.indication_preop ?? '',
+      indication_postop: current.indication_postop ?? '',
+      anaesthesia_type: current.anaesthesia_type ?? '',
+      anaesthesia_type_other: current.anaesthesia_type_other ?? '',
+      operative_findings: current.operative_findings ?? '',
+      steps_performed: current.steps_performed ?? '',
+      procedure_performed: current.procedure_performed ?? '',
+      postoperative: current.postoperative ?? '',
+    })
+    setTeam(teamFromParticipants(current.participants ?? []))
+    setTeamDirty(false)
+    setTeamErrors({})
+    setEditFieldErrors({})
+    setEditError(null)
+    setEditing(true)
+  }
 
   if (procedureQuery.isPending) {
     return (
@@ -244,7 +282,6 @@ export function ProcedureDetailPage() {
   const canSubmit = Boolean(isAuthor && ['draft', 'returned'].includes(procedure.status))
   const canAttach = Boolean(isAuthor && procedure.status !== 'archived')
   const canTranscribe = Boolean(isAuthor && editable)
-  const canManageParticipants = Boolean(isAuthor && editable)
   const canArchive = Boolean(
     !isAuthor &&
       procedure.status === 'approved' &&
@@ -265,32 +302,10 @@ export function ProcedureDetailPage() {
           REVIEWER_ROLES.has(assignment.role),
       ),
   )
-  const canUseDirectory = Boolean(
-    user?.is_platform_admin ||
-      user?.roles.some(
-        (assignment) =>
-          assignment.is_active &&
-          ['institution_admin', 'department_manager'].includes(assignment.role),
-      ),
-  )
+  const canUseDirectory = canSearchUserDirectory(user)
 
   function startEditing(): void {
-    setForm({
-      procedure_date: procedure.procedure_date,
-      category: procedure.category,
-      procedure_name: procedure.procedure_name,
-      operating_room: procedure.operating_room,
-      preoperative_diagnosis: procedure.preoperative_diagnosis,
-      procedure_performed: procedure.procedure_performed,
-      indication_preop: procedure.indication_preop,
-      indication_postop: procedure.indication_postop,
-      summary: procedure.summary,
-      complications: procedure.complications,
-      postoperative: procedure.postoperative,
-      training_objectives: procedure.training_objectives,
-    })
-    setEditError(null)
-    setEditing(true)
+    openEditor(procedure)
   }
 
   function onSave(event: FormEvent): void {
@@ -299,7 +314,22 @@ export function ProcedureDetailPage() {
       setEditError('The procedure name is required.')
       return
     }
-    saveMutation.mutate({ ...form, procedure_name: form.procedure_name.trim() })
+    const postOpErrors = validatePostOp(postOp)
+    const nextTeamErrors = teamDirty ? validateTeam(team) : {}
+    setEditFieldErrors(postOpErrors)
+    setTeamErrors(nextTeamErrors)
+    if (Object.keys(postOpErrors).length > 0 || Object.keys(nextTeamErrors).length > 0) {
+      setEditError('Check the highlighted fields.')
+      return
+    }
+    const payload: Record<string, unknown> = {
+      ...form,
+      procedure_name: form.procedure_name.trim(),
+      ...postOpPayload(postOp),
+    }
+    // The nested team replaces the whole team, so only send it when it changed.
+    if (teamDirty) payload.participants = teamPayload(team)
+    saveMutation.mutate(payload)
   }
 
   function onSubmitReview(event: FormEvent): void {
@@ -343,7 +373,6 @@ export function ProcedureDetailPage() {
   const attachments = attachmentsQuery.data ?? []
   const reviews = reviewsQuery.data ?? []
   const versions = versionsQuery.data ?? []
-  const searchResults = userSearchQuery.data?.results ?? []
   const needsReason = reviewModal === 'request_correction' || reviewModal === 'reject'
 
   return (
@@ -535,41 +564,6 @@ export function ProcedureDetailPage() {
               />
             </label>
             <label className="field">
-              <span className="field__label">Procedure performed</span>
-              <textarea
-                className="field__control"
-                rows={3}
-                value={form.procedure_performed}
-                onChange={(event) =>
-                  setForm((current) => ({ ...current, procedure_performed: event.target.value }))
-                }
-              />
-            </label>
-            <div className="form-grid">
-              <label className="field">
-                <span className="field__label">Preoperative indication</span>
-                <textarea
-                  className="field__control"
-                  rows={3}
-                  value={form.indication_preop}
-                  onChange={(event) =>
-                    setForm((current) => ({ ...current, indication_preop: event.target.value }))
-                  }
-                />
-              </label>
-              <label className="field">
-                <span className="field__label">Postoperative indication</span>
-                <textarea
-                  className="field__control"
-                  rows={3}
-                  value={form.indication_postop}
-                  onChange={(event) =>
-                    setForm((current) => ({ ...current, indication_postop: event.target.value }))
-                  }
-                />
-              </label>
-            </div>
-            <label className="field">
               <span className="field__label">Operative summary</span>
               <textarea
                 className="field__control"
@@ -580,30 +574,17 @@ export function ProcedureDetailPage() {
                 }
               />
             </label>
-            <div className="form-grid">
-              <label className="field">
-                <span className="field__label">Complications</span>
-                <textarea
-                  className="field__control"
-                  rows={3}
-                  value={form.complications}
-                  onChange={(event) =>
-                    setForm((current) => ({ ...current, complications: event.target.value }))
-                  }
-                />
-              </label>
-              <label className="field">
-                <span className="field__label">Postoperative course</span>
-                <textarea
-                  className="field__control"
-                  rows={3}
-                  value={form.postoperative}
-                  onChange={(event) =>
-                    setForm((current) => ({ ...current, postoperative: event.target.value }))
-                  }
-                />
-              </label>
-            </div>
+            <label className="field">
+              <span className="field__label">Complications</span>
+              <textarea
+                className="field__control"
+                rows={3}
+                value={form.complications}
+                onChange={(event) =>
+                  setForm((current) => ({ ...current, complications: event.target.value }))
+                }
+              />
+            </label>
             <label className="field">
               <span className="field__label">Training objectives</span>
               <textarea
@@ -615,15 +596,31 @@ export function ProcedureDetailPage() {
                 }
               />
             </label>
-            <div className="badge-row">
-              <Button type="submit" loading={saveMutation.isPending}>
-                Save changes
-              </Button>
-              <Button variant="ghost" onClick={() => setEditing(false)}>
-                Cancel
-              </Button>
-            </div>
           </Card>
+          <Card title="Post-operative report">
+            <PostOpFields values={postOp} errors={editFieldErrors} onChange={setPostOp} />
+          </Card>
+          <Card title="Operating team">
+            <TeamEditor
+              value={team}
+              errors={teamErrors}
+              onChange={(next) => {
+                setTeam(next)
+                setTeamDirty(true)
+                setTeamErrors({})
+              }}
+              canSearchUsers={canUseDirectory}
+              authorId={procedure.author}
+            />
+          </Card>
+          <div className="badge-row form-actions">
+            <Button type="submit" loading={saveMutation.isPending}>
+              Save changes
+            </Button>
+            <Button variant="ghost" onClick={() => setEditing(false)}>
+              Cancel
+            </Button>
+          </div>
         </form>
       ) : (
         <Card title="Record details">
@@ -660,18 +657,27 @@ export function ProcedureDetailPage() {
             <dd>{procedure.operating_room || '—'}</dd>
             <dt>Preoperative diagnosis</dt>
             <dd>{procedure.preoperative_diagnosis || '—'}</dd>
-            <dt>Procedure performed</dt>
-            <dd>{procedure.procedure_performed || '—'}</dd>
             <dt>Preoperative indication</dt>
-            <dd>{procedure.indication_preop || '—'}</dd>
+            <dd className="prewrap">{procedure.indication_preop || '—'}</dd>
             <dt>Postoperative indication</dt>
-            <dd>{procedure.indication_postop || '—'}</dd>
+            <dd className="prewrap">{procedure.indication_postop || '—'}</dd>
+            <dt>Anaesthesia</dt>
+            <dd>
+              {anaesthesiaLabel(procedure.anaesthesia_type ?? '', procedure.anaesthesia_type_other) ||
+                '—'}
+            </dd>
+            <dt>Operative findings</dt>
+            <dd className="prewrap">{procedure.operative_findings || '—'}</dd>
+            <dt>Steps performed</dt>
+            <dd className="prewrap">{procedure.steps_performed || '—'}</dd>
+            <dt>Operative procedure</dt>
+            <dd className="prewrap">{procedure.procedure_performed || '—'}</dd>
             <dt>Summary</dt>
             <dd>{procedure.summary || '—'}</dd>
             <dt>Complications</dt>
             <dd>{procedure.complications || '—'}</dd>
-            <dt>Postoperative</dt>
-            <dd>{procedure.postoperative || '—'}</dd>
+            <dt>Post-operative treatment</dt>
+            <dd className="prewrap">{procedure.postoperative || '—'}</dd>
             <dt>Objectives</dt>
             <dd>{procedure.training_objectives || '—'}</dd>
           </dl>
@@ -760,92 +766,34 @@ export function ProcedureDetailPage() {
       )}
 
       <div className="account-grid">
-        <Card title="Participants">
-          {procedure.participants.length === 0 ? (
-            <p className="field__hint">No participants recorded yet.</p>
-          ) : (
-            <ul className="role-list">
-              {procedure.participants.map((participant) => (
-                <li key={participant.id} className="participant-row">
-                  <span>
-                    <strong>{participant.user_detail.full_name}</strong>{' '}
-                    <Badge tone="info">{participant.role.replaceAll('_', ' ')}</Badge>
-                  </span>
-                  {canManageParticipants && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      loading={removeParticipantMutation.isPending}
-                      onClick={() => removeParticipantMutation.mutate(participant.id)}
-                    >
-                      Remove
-                    </Button>
-                  )}
-                </li>
-              ))}
-            </ul>
+        <Card title="Operating team">
+          <ul className="role-list">
+            <li className="participant-row">
+              <span>
+                <strong>{procedure.author_detail.full_name}</strong>{' '}
+                <Badge tone="info">Lead surgeon</Badge>
+              </span>
+            </li>
+            {procedure.participants.map((participant) => (
+              <li key={participant.id} className="participant-row">
+                <span>
+                  <strong>
+                    {participant.user_detail?.full_name ?? participant.external_name}
+                  </strong>
+                  {!participant.user && participant.external_title && (
+                    <span className="field__hint"> {participant.external_title}</span>
+                  )}{' '}
+                  <Badge tone="info">{roleLabel(participant.role)}</Badge>
+                  {!participant.user && <Badge tone="neutral">External</Badge>}
+                </span>
+              </li>
+            ))}
+          </ul>
+          {procedure.participants.length === 0 && (
+            <p className="field__hint">No other team members recorded yet.</p>
           )}
-          {canManageParticipants && (
-            <div className="participant-add">
-              {canUseDirectory ? (
-                <form
-                  className="form"
-                  onSubmit={(event) => {
-                    event.preventDefault()
-                    const pick = searchResults[0]
-                    if (!pick) {
-                      setActionError('Search for a user and pick them first.')
-                      return
-                    }
-                    addParticipantMutation.mutate({ user: pick.id, role: participantRole })
-                  }}
-                >
-                  <div className="form-grid">
-                    <label className="field">
-                      <span className="field__label">Find a colleague</span>
-                      <input
-                        className="field__control"
-                        type="search"
-                        placeholder="Name or email"
-                        value={userSearch}
-                        onChange={(event) => setUserSearch(event.target.value)}
-                      />
-                    </label>
-                    <label className="field">
-                      <span className="field__label">Role</span>
-                      <select
-                        className="field__control"
-                        value={participantRole}
-                        onChange={(event) => setParticipantRole(event.target.value)}
-                      >
-                        <option value="primary_operator">Primary operator</option>
-                        <option value="assistant">Assistant</option>
-                        <option value="observer">Observer</option>
-                      </select>
-                    </label>
-                  </div>
-                  {searchResults.length > 0 && (
-                    <ul className="search-results">
-                      {searchResults.slice(0, 5).map((candidate) => (
-                        <li key={candidate.id}>
-                          {candidate.full_name} — {candidate.email}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                  <div className="badge-row">
-                    <Button type="submit" variant="secondary" size="sm">
-                      Add first result
-                    </Button>
-                  </div>
-                </form>
-              ) : (
-                <p className="field__hint">
-                  Participants are added through the institution directory by your
-                  administrators.
-                </p>
-              )}
-            </div>
+          {canEdit && !editing && (
+            <p className="field__hint">Use Edit record to change the team.</p>
           )}
         </Card>
 
