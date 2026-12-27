@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import uuid as uuid_lib
 
-from django.db import IntegrityError
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import IntegrityError, transaction
 from django.db.models import QuerySet
 from django.http import FileResponse, HttpResponse
 from rest_framework import exceptions, generics, status, views
@@ -188,13 +189,15 @@ class ProcedureDetailView(generics.RetrieveUpdateAPIView):
 
     def perform_update(self, serializer):
         instance = serializer.instance
-        services.apply_content_edit(
-            instance,
-            actor=self.request.user,
-            validated_data=serializer.validated_data,
-            request=self.request,
-        )
-        serializer.sync_participants(instance)
+        # Content save and team replacement succeed or fail together.
+        with transaction.atomic():
+            services.apply_content_edit(
+                instance,
+                actor=self.request.user,
+                validated_data=serializer.validated_data,
+                request=self.request,
+                participants=serializer.participants_data,
+            )
 
 
 # ── Participants ───────────────────────────────────────────────────────
@@ -221,20 +224,27 @@ class ProcedureParticipantsView(views.APIView):
             data=request.data, context={"procedure": procedure}
         )
         serializer.is_valid(raise_exception=True)
-        user = serializer.validated_data["user"]
-        if services.is_marketplace_only(user):
-            raise exceptions.ValidationError(
-                {"user": "Marketplace accounts cannot participate in surgical records."}
-            )
-        if procedure.participants.filter(user=user).exists():
-            raise exceptions.ValidationError(
-                {"user": "This user is already a participant."}
-            )
+        # External people (no account) carry only external_name/title.
+        user = serializer.validated_data.get("user")
+        if user is not None:
+            if services.is_marketplace_only(user):
+                raise exceptions.ValidationError(
+                    {"user": "Marketplace accounts cannot participate in surgical records."}
+                )
+            if procedure.participants.filter(user=user).exists():
+                raise exceptions.ValidationError(
+                    {"user": "This user is already a participant."}
+                )
         try:
-            participant = serializer.save(procedure=procedure)
+            with transaction.atomic():
+                participant = serializer.save(procedure=procedure)
         except IntegrityError as exc:
             raise exceptions.ValidationError(
                 {"user": "This user is already a participant."}
+            ) from exc
+        except DjangoValidationError as exc:
+            raise exceptions.ValidationError(
+                getattr(exc, "message_dict", {"non_field_errors": list(exc.messages)})
             ) from exc
         record_audit(
             request=request,
@@ -242,7 +252,11 @@ class ProcedureParticipantsView(views.APIView):
             object_type="procedure_participant",
             object_pk=participant.pk,
             institution=procedure.institution,
-            metadata={"reference": procedure.reference, "role": participant.role},
+            metadata={
+                "reference": procedure.reference,
+                "role": participant.role,
+                "external": participant.user_id is None,
+            },
         )
         return Response(serializer.data, status=status.HTTP_201_CREATED)
 

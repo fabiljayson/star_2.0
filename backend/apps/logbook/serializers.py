@@ -285,29 +285,18 @@ class SurgicalProcedureSerializer(serializers.ModelSerializer):
             # The institution scope of a record never changes after creation.
             self.fields["institution"].read_only = True
 
-    def _participant_error(self, exc: DjangoValidationError):
-        return _django_validation_message(exc)
+    @property
+    def participants_data(self) -> list[dict] | None:
+        """The submitted team, or None when the nested field was omitted."""
+        return self._participants_data if self.participants_provided else None
 
     def sync_participants(self, procedure: SurgicalProcedure) -> None:
         """Replace a procedure's team when the nested field was submitted."""
         if not self.participants_provided:
             return
-        procedure.participants.all().delete()
-        seen_users: set = set()
-        for data in self._participants_data:
-            user = data.get("user")
-            if user is not None and user.pk in seen_users:
-                raise serializers.ValidationError(
-                    {"participants": "A user can only appear once in the team."}
-                )
-            if user is not None:
-                seen_users.add(user.pk)
-            try:
-                ProcedureParticipant.objects.create(procedure=procedure, **data)
-            except DjangoValidationError as exc:
-                raise serializers.ValidationError(
-                    {"participants": self._participant_error(exc)}
-                ) from exc
+        from .services import replace_participants
+
+        replace_participants(procedure, self._participants_data)
 
     def validate_patient_reference(self, value):
         if value is None:
