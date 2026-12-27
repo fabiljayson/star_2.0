@@ -178,4 +178,46 @@ describe('ProcedureDetailPage', () => {
       screen.getByRole('button', { name: 'Edit record' }),
     ).toBeInTheDocument()
   })
+
+  it('shows and edits the pre- and postoperative indications separately', async () => {
+    const user = userEvent.setup()
+    const fetcher = stubFetch()
+    registerSession(fetcher, surgeon)
+    fetcher.on('/procedures/proc-1/attachments/', () => jsonResponse([]))
+    fetcher.on('/procedures/proc-1/reviews/', () => jsonResponse([]))
+    fetcher.on('/procedures/proc-1/versions/', () => jsonResponse([]))
+    fetcher.on('/procedures/proc-1/', () =>
+      jsonResponse(
+        makeProcedure({
+          indication_preop: 'Biliary colic',
+          indication_postop: 'Chronic cholecystitis confirmed',
+        }),
+      ),
+    )
+
+    renderPage(<ProcedureDetailPage />, { route: '/logbook/proc-1', path: '/logbook/:id' })
+
+    expect(await screen.findByText('Biliary colic')).toBeInTheDocument()
+    expect(screen.getByText('Chronic cholecystitis confirmed')).toBeInTheDocument()
+    expect(screen.getByText('Preoperative indication')).toBeInTheDocument()
+    expect(screen.getByText('Postoperative indication')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Edit record' }))
+    const postop = screen.getByLabelText('Postoperative indication')
+    expect(screen.getByLabelText('Preoperative indication')).toHaveValue('Biliary colic')
+    await user.clear(postop)
+    await user.type(postop, 'Acute cholecystitis')
+    await user.click(screen.getByRole('button', { name: /save/i }))
+
+    await waitFor(() => {
+      const patch = fetcher.calls.find(
+        (call) => call.url.includes('/procedures/proc-1/') && call.init?.method === 'PATCH',
+      )
+      expect(patch).toBeDefined()
+      const body = JSON.parse(String(patch?.init?.body))
+      expect(body.indication_preop).toBe('Biliary colic')
+      expect(body.indication_postop).toBe('Acute cholecystitis')
+      expect(body).not.toHaveProperty('indication')
+    })
+  })
 })

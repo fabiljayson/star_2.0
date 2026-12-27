@@ -45,7 +45,8 @@ export function ProcedureDetailPage() {
     operating_room: '',
     preoperative_diagnosis: '',
     procedure_performed: '',
-    indication: '',
+    indication_preop: '',
+    indication_postop: '',
     summary: '',
     complications: '',
     postoperative: '',
@@ -281,7 +282,8 @@ export function ProcedureDetailPage() {
       operating_room: procedure.operating_room,
       preoperative_diagnosis: procedure.preoperative_diagnosis,
       procedure_performed: procedure.procedure_performed,
-      indication: procedure.indication,
+      indication_preop: procedure.indication_preop,
+      indication_postop: procedure.indication_postop,
       summary: procedure.summary,
       complications: procedure.complications,
       postoperative: procedure.postoperative,
@@ -543,17 +545,30 @@ export function ProcedureDetailPage() {
                 }
               />
             </label>
-            <label className="field">
-              <span className="field__label">Indication</span>
-              <textarea
-                className="field__control"
-                rows={3}
-                value={form.indication}
-                onChange={(event) =>
-                  setForm((current) => ({ ...current, indication: event.target.value }))
-                }
-              />
-            </label>
+            <div className="form-grid">
+              <label className="field">
+                <span className="field__label">Preoperative indication</span>
+                <textarea
+                  className="field__control"
+                  rows={3}
+                  value={form.indication_preop}
+                  onChange={(event) =>
+                    setForm((current) => ({ ...current, indication_preop: event.target.value }))
+                  }
+                />
+              </label>
+              <label className="field">
+                <span className="field__label">Postoperative indication</span>
+                <textarea
+                  className="field__control"
+                  rows={3}
+                  value={form.indication_postop}
+                  onChange={(event) =>
+                    setForm((current) => ({ ...current, indication_postop: event.target.value }))
+                  }
+                />
+              </label>
+            </div>
             <label className="field">
               <span className="field__label">Operative summary</span>
               <textarea
@@ -647,8 +662,10 @@ export function ProcedureDetailPage() {
             <dd>{procedure.preoperative_diagnosis || 'â€”'}</dd>
             <dt>Procedure performed</dt>
             <dd>{procedure.procedure_performed || 'â€”'}</dd>
-            <dt>Indication</dt>
-            <dd>{procedure.indication || 'â€”'}</dd>
+            <dt>Preoperative indication</dt>
+            <dd>{procedure.indication_preop || 'â€”'}</dd>
+            <dt>Postoperative indication</dt>
+            <dd>{procedure.indication_postop || 'â€”'}</dd>
             <dt>Summary</dt>
             <dd>{procedure.summary || 'â€”'}</dd>
             <dt>Complications</dt>

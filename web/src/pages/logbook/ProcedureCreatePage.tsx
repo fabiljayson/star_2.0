@@ -43,7 +43,8 @@ export function ProcedureCreatePage() {
   const [operatingRoom, setOperatingRoom] = useState('')
   const [preoperativeDiagnosis, setPreoperativeDiagnosis] = useState('')
   const [procedurePerformed, setProcedurePerformed] = useState('')
-  const [indication, setIndication] = useState('')
+  const [indicationPreop, setIndicationPreop] = useState('')
+  const [indicationPostop, setIndicationPostop] = useState('')
   const [summary, setSummary] = useState('')
   const [complications, setComplications] = useState('')
   const [postoperative, setPostoperative] = useState('')
@@ -102,7 +103,8 @@ export function ProcedureCreatePage() {
       operating_room: operatingRoom,
       preoperative_diagnosis: preoperativeDiagnosis,
       procedure_performed: procedurePerformed,
-      indication,
+      indication_preop: indicationPreop,
+      indication_postop: indicationPostop,
       summary,
       complications,
       postoperative,
@@ -290,15 +292,26 @@ export function ProcedureCreatePage() {
               onChange={(event) => setProcedurePerformed(event.target.value)}
             />
           </label>
-          <label className="field">
-            <span className="field__label">Indication</span>
-            <textarea
-              className="field__control"
-              rows={3}
-              value={indication}
-              onChange={(event) => setIndication(event.target.value)}
-            />
-          </label>
+          <div className="form-grid">
+            <label className="field">
+              <span className="field__label">Preoperative indication</span>
+              <textarea
+                className="field__control"
+                rows={3}
+                value={indicationPreop}
+                onChange={(event) => setIndicationPreop(event.target.value)}
+              />
+            </label>
+            <label className="field">
+              <span className="field__label">Postoperative indication</span>
+              <textarea
+                className="field__control"
+                rows={3}
+                value={indicationPostop}
+                onChange={(event) => setIndicationPostop(event.target.value)}
+              />
+            </label>
+          </div>
           <label className="field">
             <span className="field__label">Operative summary</span>
             <textarea

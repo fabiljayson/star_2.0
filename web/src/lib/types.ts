@@ -177,7 +177,8 @@ export type SurgicalProcedure = {
   operating_room: string
   preoperative_diagnosis: string
   procedure_performed: string
-  indication: string
+  indication_preop: string
+  indication_postop: string
   summary: string
   complications: string
   postoperative: string
@@ -250,7 +251,8 @@ export type ProcedureCreatePayload = {
   operating_room?: string
   preoperative_diagnosis?: string
   procedure_performed?: string
-  indication?: string
+  indication_preop?: string
+  indication_postop?: string
   summary?: string
   complications?: string
   postoperative?: string
