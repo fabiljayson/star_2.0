@@ -11,10 +11,12 @@ import { TeamEditor } from './TeamEditor'
 
 function Harness({
   canSearchUsers,
+  institutionId = 'inst-1',
   initial = [],
   onState,
 }: {
   canSearchUsers: boolean
+  institutionId?: string | null
   initial?: TeamMemberDraft[]
   onState: (team: TeamMemberDraft[]) => void
 }) {
@@ -27,12 +29,17 @@ function Harness({
         onState(next)
       }}
       canSearchUsers={canSearchUsers}
+      institutionId={institutionId}
       authorId="author-1"
     />
   )
 }
 
-function renderEditor(props: { canSearchUsers: boolean; initial?: TeamMemberDraft[] }) {
+function renderEditor(props: {
+  canSearchUsers: boolean
+  institutionId?: string | null
+  initial?: TeamMemberDraft[]
+}) {
   const state: { team: TeamMemberDraft[] } = { team: props.initial ?? [] }
   render(
     <QueryClientProvider client={createTestQueryClient()}>
@@ -71,7 +78,7 @@ describe('TeamEditor', () => {
     const user = userEvent.setup()
     setAccessToken('access-1')
     const fetcher = stubFetch()
-    fetcher.on('/users/?search=', () =>
+    fetcher.on('/users/colleagues/', () =>
       jsonResponse({
         count: 2,
         next: null,

@@ -237,6 +237,11 @@ class ProcedureParticipantsView(views.APIView):
                 )
         try:
             with transaction.atomic():
+                corrected = services.correct_approved_record(
+                    procedure,
+                    actor=request.user,
+                    change_summary="Team member added after approval",
+                )
                 participant = serializer.save(procedure=procedure)
         except IntegrityError as exc:
             raise exceptions.ValidationError(
@@ -256,6 +261,8 @@ class ProcedureParticipantsView(views.APIView):
                 "reference": procedure.reference,
                 "role": participant.role,
                 "external": participant.user_id is None,
+                "version": procedure.version,
+                "corrected": corrected,
             },
         )
         return Response(serializer.data, status=status.HTTP_201_CREATED)
@@ -283,14 +290,25 @@ class ProcedureParticipantDetailView(views.APIView):
         if participant is None:
             raise exceptions.NotFound()
         role = participant.role
-        participant.delete()
+        with transaction.atomic():
+            corrected = services.correct_approved_record(
+                procedure,
+                actor=request.user,
+                change_summary="Team member removed after approval",
+            )
+            participant.delete()
         record_audit(
             request=request,
             action=AuditEvent.Action.PARTICIPANT_REMOVED,
             object_type="procedure_participant",
             object_pk=str(participant_id),
             institution=procedure.institution,
-            metadata={"reference": procedure.reference, "role": role},
+            metadata={
+                "reference": procedure.reference,
+                "role": role,
+                "version": procedure.version,
+                "corrected": corrected,
+            },
         )
         return Response(status=status.HTTP_204_NO_CONTENT)
 

@@ -14,11 +14,11 @@ from rest_framework_simplejwt.views import TokenRefreshView
 from apps.core.audit import record_audit
 from apps.core.exceptions import EmailNotVerified
 from apps.core.models import AuditEvent
-from apps.core.permissions import administered_institution_ids
+from apps.core.permissions import administered_institution_ids, has_platform_admin_access
 
 from . import services
 from .jwt import StarTokenRefreshSerializer
-from .models import AuthTokenPurpose, User, UserRole
+from .models import AuthTokenPurpose, RoleAssignment, User, UserRole
 from .serializers import (
     LoginSerializer,
     MeSerializer,
@@ -407,3 +407,54 @@ class UserListView(generics.ListAPIView):
         if role_param:
             qs = qs.filter(role_assignments__role=role_param, role_assignments__is_active=True)
         return qs.distinct().order_by("created_at")
+
+
+# ── Colleague lookup (same-institution directory) ──────────────────────
+class ColleagueLookupView(generics.ListAPIView):
+    """Typeahead search over the members of one institution.
+
+    Unlike the admin directory at `/users/`, any active member of the
+    institution may find colleagues — clinical users need this to add
+    teammates as STAR users instead of external entries. The `search`
+    term (min 2 chars) keeps this from becoming a bulk member export.
+    """
+
+    serializer_class = UserSummarySerializer
+    search_fields = ["email", "first_name", "last_name"]
+    ordering_fields = ["created_at", "email", "last_name"]
+    ordering = ["last_name", "first_name"]
+
+    def get_queryset(self) -> QuerySet[User]:
+        user = self.request.user
+        params = self.request.query_params
+
+        institution_param = params.get("institution")
+        if not institution_param:
+            raise ValidationError({"institution": "This query parameter is required."})
+        try:
+            institution_uuid = uuid_lib.UUID(institution_param)
+        except ValueError:
+            raise ValidationError({"institution": "Invalid institution id."}) from None
+
+        if not has_platform_admin_access(user):
+            member = RoleAssignment.objects.filter(
+                user=user,
+                institution_id=institution_uuid,
+                is_active=True,
+            ).exists()
+            if not member:
+                raise PermissionDenied("You are not a member of this institution.")
+
+        search = (params.get("search") or "").strip()
+        if len(search) < 2:
+            raise ValidationError({"search": "Enter at least 2 characters to search."})
+
+        return (
+            User.objects.filter(
+                role_assignments__institution_id=institution_uuid,
+                role_assignments__is_active=True,
+                is_active=True,
+            )
+            .distinct()
+            .order_by("last_name", "first_name", "email")
+        )

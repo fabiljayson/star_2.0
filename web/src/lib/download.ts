@@ -1,4 +1,7 @@
-import { ApiError, getAccessToken, getStoredRefreshToken, setAccessToken, storeRefreshToken } from './api'
+import { Capacitor } from '@capacitor/core'
+import { Directory, Filesystem } from '@capacitor/filesystem'
+import { Share } from '@capacitor/share'
+import { API_BASE, ApiError, getAccessToken, getStoredRefreshToken, setAccessToken, storeRefreshToken } from './api'
 
 // ── Authenticated file download (private storage has no public URLs) ──
 //
@@ -17,7 +20,7 @@ async function refreshAccessToken(): Promise<string | null> {
   const stored = getStoredRefreshToken()
   if (!stored) return null
   try {
-    const response = await fetch('/api/v1/auth/token/refresh/', {
+    const response = await fetch(`${API_BASE}/auth/token/refresh/`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ refresh: stored }),
@@ -53,7 +56,7 @@ export type FetchedFile = { blob: Blob; filename: string | null }
 
 export async function fetchBlob(path: string): Promise<FetchedFile> {
   const doFetch = (token: string | null): Promise<Response> =>
-    fetch(`/api/v1${path}`, {
+    fetch(`${API_BASE}${path}`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     })
 
@@ -114,8 +117,49 @@ function typedBlob(blob: Blob, filename: string): Blob {
   return blob
 }
 
+function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => {
+      const result = String(reader.result ?? '')
+      resolve(result.slice(result.indexOf(',') + 1))
+    }
+    reader.onerror = () => reject(reader.error)
+    reader.readAsDataURL(blob)
+  })
+}
+
+/**
+ * Capacitor webview: <a download> and blob URLs cannot save files, so the
+ * blob is written to the app cache and handed to the native share sheet
+ * ("Save to Files" / "Open in…").
+ */
+async function saveNative(blob: Blob, filename: string): Promise<SaveOutcome> {
+  const safeName = filename.replace(/[\\/]/g, '_') || 'download'
+  const path = `downloads/${safeName}`
+  await Filesystem.writeFile({
+    path,
+    data: await blobToBase64(blob),
+    directory: Directory.Cache,
+    recursive: true,
+  })
+  const { uri } = await Filesystem.getUri({ path, directory: Directory.Cache })
+  try {
+    await Share.share({ title: safeName, files: [uri], dialogTitle: 'Save file' })
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') return 'shared'
+    throw error
+  }
+  return 'shared'
+}
+
 export async function saveBlob(input: Blob, filename: string): Promise<SaveOutcome> {
   const blob = typedBlob(input, filename)
+
+  if (Capacitor.isNativePlatform()) {
+    return saveNative(blob, filename)
+  }
+
   const embedded = isEmbeddedBrowser()
 
   if (embedded && typeof navigator.share === 'function' && typeof File === 'function') {

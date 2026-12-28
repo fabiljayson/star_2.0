@@ -33,7 +33,10 @@ type ErrorEnvelope = {
 
 type TokenResponse = { access: string; refresh?: string }
 
-const API_BASE = '/api/v1'
+// Relative by default (Vite proxy / same-origin hosting). Capacitor builds
+// set VITE_API_BASE to an absolute origin — the native webview has no proxy.
+export const API_BASE: string =
+  (import.meta.env.VITE_API_BASE as string | undefined) ?? '/api/v1'
 const REFRESH_STORAGE_KEY = 'star.refresh'
 
 export const UNAUTHENTICATED_EVENT = 'star:unauthenticated'

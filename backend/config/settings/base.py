@@ -202,7 +202,11 @@ SIMPLE_JWT = {
 
 # ── CORS (browser clients; API also reachable through the Vite proxy) ──
 CORS_ALLOWED_ORIGINS = env_list(
-    "CORS_ALLOWED_ORIGINS", "http://localhost:5174,http://127.0.0.1:5174"
+    "CORS_ALLOWED_ORIGINS",
+    # localhost:5174 is the Vite dev server; the capacitor:// / https://
+    # localhost origins are the native app webviews (see web/capacitor.config.ts).
+    "http://localhost:5174,http://127.0.0.1:5174,"
+    "capacitor://localhost,https://localhost",
 )
 CORS_ALLOW_CREDENTIALS = False
 

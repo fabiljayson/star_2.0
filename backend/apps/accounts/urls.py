@@ -32,5 +32,6 @@ urlpatterns = [
     path("auth/mfa/verify/", views.MFAVerifyView.as_view(), name="auth-mfa-verify"),
     # Users
     path("users/me/", views.MeView.as_view(), name="users-me"),
+    path("users/colleagues/", views.ColleagueLookupView.as_view(), name="users-colleagues"),
     path("users/", views.UserListView.as_view(), name="users-list"),
 ]

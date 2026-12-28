@@ -10,10 +10,10 @@ import { Modal } from '../../components/Modal'
 import { Spinner } from '../../components/Spinner'
 import { ApiError, apiFetch } from '../../lib/api'
 import { downloadFile } from '../../lib/download'
-import { formatBytes, formatDateTime } from '../../lib/format'
+import { formatBytes, formatDate, formatDateTime } from '../../lib/format'
 import {
   anaesthesiaLabel,
-  canSearchUserDirectory,
+  canSearchColleagues,
   EMPTY_POST_OP,
   fieldErrorsFrom,
   postOpPayload,
@@ -302,7 +302,7 @@ export function ProcedureDetailPage() {
           REVIEWER_ROLES.has(assignment.role),
       ),
   )
-  const canUseDirectory = canSearchUserDirectory(user)
+  const canUseDirectory = canSearchColleagues(user, procedure.institution)
 
   function startEditing(): void {
     openEditor(procedure)
@@ -384,7 +384,7 @@ export function ProcedureDetailPage() {
           </Link>
           <h1 className="page__title">{procedure.procedure_name}</h1>
           <p className="page__subtitle">
-            {procedure.reference} · {formatDateTime(procedure.procedure_date)}
+            {procedure.reference} · {formatDate(procedure.procedure_date)}
             {procedure.institution_name ? ` · ${procedure.institution_name}` : ''}
           </p>
         </div>
@@ -613,6 +613,7 @@ export function ProcedureDetailPage() {
                 setTeamErrors({})
               }}
               canSearchUsers={canUseDirectory}
+              institutionId={procedure.institution}
               authorId={procedure.author}
             />
           </Card>
@@ -631,7 +632,7 @@ export function ProcedureDetailPage() {
             <dt>Status</dt>
             <dd>{meta.label}</dd>
             <dt>Date</dt>
-            <dd>{formatDateTime(procedure.procedure_date)}</dd>
+            <dd>{formatDate(procedure.procedure_date)}</dd>
             <dt>Category</dt>
             <dd>{procedure.category}</dd>
             <dt>Author</dt>

@@ -8,7 +8,7 @@ import { ErrorState } from '../../components/ErrorState'
 import { Spinner } from '../../components/Spinner'
 import { ApiError, apiFetch } from '../../lib/api'
 import { downloadFile } from '../../lib/download'
-import { formatDateTime } from '../../lib/format'
+import { formatDate } from '../../lib/format'
 import { statusMeta } from '../../lib/status'
 import type { PostOpReport, SurgicalProcedure } from '../../lib/types'
 
@@ -107,7 +107,7 @@ export function ProcedurePostOpReportPage() {
           <p className="page__subtitle">
             {report.reference}
             {procedure ? ` · ${procedure.procedure_name}` : ''}
-            {procedure ? ` · ${formatDateTime(procedure.procedure_date)}` : ''}
+            {procedure ? ` · ${formatDate(procedure.procedure_date)}` : ''}
           </p>
         </div>
         <div className="badge-row">
