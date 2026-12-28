@@ -1,0 +1,3 @@
+# SPA fallback: every unknown path serves index.html so client-side
+# react-router routes survive direct loads and refreshes.
+/* /index.html 200

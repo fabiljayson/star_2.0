@@ -97,6 +97,10 @@ def build_private_storage() -> Storage:
     if settings.PRIVATE_STORAGE_S3_ACCESS_KEY:
         options["access_key"] = settings.PRIVATE_STORAGE_S3_ACCESS_KEY
         options["secret_key"] = settings.PRIVATE_STORAGE_S3_SECRET_KEY
+    if getattr(settings, "PRIVATE_STORAGE_S3_ADDRESSING_STYLE", ""):
+        # Some S3-compatible stores (e.g. R2 behind certain proxies) require
+        # path-style addressing; boto3 defaults to virtual-hosted.
+        options["addressing_style"] = settings.PRIVATE_STORAGE_S3_ADDRESSING_STYLE
     return PrivateS3Storage(**options)
 
 

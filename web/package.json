@@ -11,7 +11,7 @@
     "test:watch": "vitest",
     "preview": "vite preview",
     "cap": "cap",
-    "build:cap": "VITE_API_BASE=\"${VITE_API_BASE:-https://star-2-0.vercel.app/api/v1}\" npm run build && cap sync"
+    "build:cap": "if [ -f .env.capacitor ]; then set -a; . ./.env.capacitor; set +a; fi; VITE_API_BASE=\"${VITE_API_BASE:?Set VITE_API_BASE or create web/.env.capacitor (see web/.env.capacitor.example)}\" npm run build && cap sync"
   },
   "dependencies": {
     "@capacitor/android": "^9.2.1",

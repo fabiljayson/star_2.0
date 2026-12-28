@@ -19,12 +19,25 @@ USE_X_FORWARDED_HOST = True
 SESSION_COOKIE_SECURE = True
 CSRF_COOKIE_SECURE = True
 SECURE_SSL_REDIRECT = True
+# Container/orchestrator probes hit the API over plain HTTP inside the
+# private network; the health payload is non-sensitive (status strings only).
+SECURE_REDIRECT_EXEMPT = [r"^api/v1/health/$"]
 SECURE_HSTS_SECONDS = env_int("SECURE_HSTS_SECONDS", 31536000)  # noqa: F405
 SECURE_HSTS_INCLUDE_SUBDOMAINS = True
 SECURE_HSTS_PRELOAD = True
 SECURE_CONTENT_TYPE_NOSNIFF = True
 SECURE_REFERRER_POLICY = "same-origin"
 X_FRAME_OPTIONS = "DENY"
+
+# WhiteNoise serves the collected static files (admin, DRF browsable API,
+# Swagger UI) directly from the app process — no separate file server.
+# Copy the list first: `from .base import *` shares the object, and inserting
+# in place would leak the middleware into base/testing settings on reload.
+MIDDLEWARE = [*MIDDLEWARE]  # noqa: F405
+MIDDLEWARE.insert(2, "whitenoise.middleware.WhiteNoiseMiddleware")
+WHITENOISE_USE_FINDERS = True  # noqa: F405
+WHITENOISE_MANIFEST_STRICT = False  # noqa: F405
+WHITENOISE_MAX_AGE = 31536000  # noqa: F405
 
 # Sandbox payments default OFF in production (hardening test enforces it).
 # Demo deployments may opt in with PAYMENTS_ACCEPT_MOCK=true; the variable

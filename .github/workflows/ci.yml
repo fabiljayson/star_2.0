@@ -68,3 +68,13 @@ jobs:
         run: npm test
       - name: Build
         run: npm run build
+
+  backend-image:
+    name: Backend image (docker build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        # Build only — no push, no deploy. Proves the Dockerfile stays
+        # buildable on every PR.
+        run: docker build -t star-api:ci backend

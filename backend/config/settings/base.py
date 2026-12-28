@@ -122,6 +122,13 @@ def _database_from_url(url: str) -> dict:
             options[key] = query[key][0]
     if options:
         config["OPTIONS"] = options
+    # Neon's pooled endpoint (host contains "-pooler") runs PgBouncer in
+    # transaction mode, which breaks server-side cursors (QuerySet.iterator()
+    # and large result sets). Django's documented fix is to disable them.
+    # DB_DISABLE_SERVER_SIDE_CURSORS overrides the auto-detection.
+    pooled = "-pooler" in (parsed.hostname or "")
+    if env_bool("DB_DISABLE_SERVER_SIDE_CURSORS", pooled):
+        config["DISABLE_SERVER_SIDE_CURSORS"] = True
     return config
 
 
@@ -243,6 +250,11 @@ PRIVATE_STORAGE_S3_PREFIX = os.environ.get("PRIVATE_STORAGE_S3_PREFIX", "private
 PRIVATE_STORAGE_S3_REGION = os.environ.get("PRIVATE_STORAGE_S3_REGION", "")
 PRIVATE_STORAGE_S3_ENDPOINT_URL = os.environ.get(
     "PRIVATE_STORAGE_S3_ENDPOINT_URL", ""
+)
+# Optional boto3 addressing style ("path"/"virtual") for S3-compatible stores
+# that require it; leave empty for the boto3 default.
+PRIVATE_STORAGE_S3_ADDRESSING_STYLE = os.environ.get(
+    "PRIVATE_STORAGE_S3_ADDRESSING_STYLE", ""
 )
 PRIVATE_STORAGE_S3_ACCESS_KEY = os.environ.get(
     "PRIVATE_STORAGE_S3_ACCESS_KEY", ""

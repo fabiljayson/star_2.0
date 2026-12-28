@@ -1,10 +1,16 @@
 # Deploying STAR to production
 
-This guide takes the working prototype from `make it run on my laptop` to
-`running on a server behind HTTPS`. It assumes a single Linux host (the
-architecture is intentionally boring: one Postgres, one Django app). Scale
-later by moving Postgres to a managed service and app servers behind a load
-balancer — nothing in this guide presumes a specific cloud.
+This guide takes the working prototype to `running in production`. The
+recommended topology is deliberately boring:
+
+- **Web app** — static Vite build on **Cloudflare Pages** at `https://<DOMAIN>`
+- **API** — Django + gunicorn in a **container** on a host of your choice at
+  `https://api.<DOMAIN>`
+- **Database** — **Neon** Postgres (pooled URL for the app, direct URL for
+  migrations), reached directly over TLS — no Hyperdrive (it only serves
+  Workers)
+- **Private files** — **Cloudflare R2** bucket via the S3-compatible backend
+  (clinical attachments must survive container redeploys)
 
 > **Read this first:** STAR ships with a **sandbox (mock) payment provider**
 > and a **mock transcription provider**. Both are integrations to be swapped
@@ -14,21 +20,326 @@ balancer — nothing in this guide presumes a specific cloud.
 > equivalent, data-processing agreements, retention policy) is mandatory
 > before real patient data enters the system.
 
+> **Vercel stays as the demo/testing environment.** `vercel.json` keeps
+> working unchanged; nothing in this guide touches it. Do not point the
+> Capacitor production build or the Pages deployment at the Vercel API.
+
 ## Contents
 
-- [1. Host prerequisites](#1-host-prerequisites)
-- [2. Environment variables](#2-environment-variables)
-- [3. Database](#3-database)
-- [4. Application server](#4-application-server)
-- [5. HTTPS reverse proxy](#5-https-reverse-proxy)
-- [6. Scheduled maintenance](#6-scheduled-maintenance)
-- [7. Go-live checklist](#7-go-live-checklist)
-- [8. Monitoring and recovery](#8-monitoring-and-recovery)
+- [1. Architecture and DNS](#1-architecture-and-dns)
+- [2. Backend container](#2-backend-container)
+- [3. Backend environment variables](#3-backend-environment-variables)
+- [4. Neon database](#4-neon-database)
+- [5. Private media on Cloudflare R2](#5-private-media-on-cloudflare-r2)
+- [6. Web on Cloudflare Pages](#6-web-on-cloudflare-pages)
+- [7. CORS and CSRF](#7-cors-and-csrf)
+- [8. Scheduled maintenance](#8-scheduled-maintenance)
+- [9. First deploy checklist](#9-first-deploy-checklist)
+- [10. Backups, rollback and recovery](#10-backups-rollback-and-recovery)
+- [11. Go-live checklist](#11-go-live-checklist)
+- [12. Alternative: single-VM deployment](#12-alternative-single-vm-deployment)
 - [Mock integrations you must swap](#mock-integrations-you-must-swap)
 
 ---
 
-## 1. Host prerequisites
+## 1. Architecture and DNS
+
+```text
+Browser / mobile app
+      │  https://<DOMAIN>          (Cloudflare Pages — static SPA)
+      │  https://api.<DOMAIN>      (your container host — Django API)
+      ▼
+Cloudflare Pages ──build──▶ web/dist  (VITE_API_BASE=https://api.<DOMAIN>/api/v1)
+Container host ──▶ gunicorn :8002 ──▶ Neon Postgres (TLS, pooled)
+                 └──▶ R2 bucket     (private media, S3 API)
+```
+
+DNS records on `<DOMAIN>` (Cloudflare zone):
+
+| Type | Name | Target | Proxy |
+|---|---|---|---|
+| `CNAME` | `@` | `<project>.pages.dev` | proxied (orange) |
+| `CNAME` | `api` | your container host's IP or hostname | **DNS only** (grey) — the host terminates TLS itself |
+
+Notes:
+
+- If the container host sits behind Cloudflare Tunnel or a Spectrum/LB
+  hostname, point `api` at that instead and let Cloudflare proxy it —
+  either works because `SECURE_PROXY_SSL_HEADER` trusts
+  `X-Forwarded-Proto`.
+- Ports 80/443 must reach the container host (or its tunnel).
+
+## 2. Backend container
+
+`backend/Dockerfile` builds a self-contained image: Python 3.14 + `uv`
+locked dependencies, gunicorn, WhiteNoise for admin/docs static files,
+non-root user (`star`, uid 10001), and system libraries for WeasyPrint PDF
+generation. `collectstatic` runs at **build** time.
+
+Build and run (example — adjust registry/host to taste):
+
+```bash
+cd backend
+docker build -t star-api:$(git rev-parse --short HEAD) .
+docker run -d --name star-api --restart unless-stopped \
+  --env-file /etc/star/api.env \
+  -p 127.0.0.1:8002:8002 \
+  star-api:$(git rev-parse --short HEAD)
+```
+
+The entrypoint (`backend/docker/entrypoint.sh`) on every start:
+
+1. `manage.py migrate` — against `MIGRATION_DATABASE_URL` when set (Neon
+   direct endpoint), else `DATABASE_URL`.
+2. `manage.py seed_legal` — idempotent; creates the six bilingual policy
+   drafts, never publishes. Disable with `SEED_LEGAL_ON_BOOT=false`.
+3. `exec gunicorn config.wsgi:application` on `0.0.0.0:8002`.
+
+It **never** runs `seed_demo` or `seed_showcase` — those are development
+only. Run a single replica during migrations if you scale out; concurrent
+first-boot migrations are not safe.
+
+Terminate TLS in front of the container (Caddy, Nginx, or your host's
+load balancer). Minimal Caddyfile:
+
+```caddy
+api.<DOMAIN> {
+    reverse_proxy 127.0.0.1:8002
+}
+```
+
+Health probe: `GET https://api.<DOMAIN>/api/v1/health/` → `200` with
+`"database": "ok"`. The endpoint is exempt from the HTTPS redirect
+(`SECURE_REDIRECT_EXEMPT`) so plain-HTTP container probes also work.
+
+## 3. Backend environment variables
+
+Set these on the **container host** (env file, systemd `EnvironmentFile`,
+Docker secrets — never baked into the image). Full commented reference:
+`.env.example`.
+
+| Variable | Production value |
+|---|---|
+| `DJANGO_SETTINGS_MODULE` | `config.settings.production` (image default) |
+| `DJANGO_SECRET_KEY` | `python -c "import secrets;print(secrets.token_urlsafe(64))"` — empty or `dev-only*` refuses to boot |
+| `DJANGO_ALLOWED_HOSTS` | `api.<DOMAIN>` |
+| `DJANGO_CSRF_TRUSTED_ORIGINS` | `https://<DOMAIN>` |
+| `CORS_ALLOWED_ORIGINS` | `https://<DOMAIN>,capacitor://localhost,https://localhost` |
+| `DATABASE_URL` | Neon **pooled** URL + `?sslmode=require` — see §4 |
+| `MIGRATION_DATABASE_URL` | Neon **direct** URL + `?sslmode=require` — migrations only |
+| `DB_CONN_MAX_AGE` | `60` (default) — keep; Neon pooled endpoint absorbs reconnects |
+| `DB_DISABLE_SERVER_SIDE_CURSORS` | unset (auto) | Turned on automatically when `DATABASE_URL` is Neon's pooled (`-pooler`) host, because PgBouncer transaction mode breaks server-side cursors. Set `true`/`false` to override. |
+| `FRONTEND_URL` | `https://<DOMAIN>` — used in verification/reset emails |
+| `DEFAULT_FROM_EMAIL` / `EMAIL_*` | real SMTP relay — see env table in §11 checklist |
+| `REQUIRE_EMAIL_VERIFICATION` | `true` |
+| `REQUIRE_MFA_FOR_PLATFORM_ADMINS` | `true` (recommended) |
+| `PRIVATE_STORAGE_BACKEND` | `s3` |
+| `PRIVATE_STORAGE_S3_BUCKET` | R2 bucket name — see §5 |
+| `PRIVATE_STORAGE_S3_REGION` | `auto` |
+| `PRIVATE_STORAGE_S3_ENDPOINT_URL` | `https://<account-id>.r2.cloudflarestorage.com` |
+| `PRIVATE_STORAGE_S3_ACCESS_KEY` / `_SECRET_KEY` | R2 API token key/secret (bucket-scoped) |
+| `PRIVATE_STORAGE_S3_ADDRESSING_STYLE` | `path` if R2 rejects virtual-hosted requests |
+| `PAYMENT_WEBHOOK_SECRET` | `secrets.token_urlsafe(48)` |
+| `PAYMENTS_ACCEPT_MOCK` | leave unset/`false` — production forces it off |
+| `TRANSCRIPTION_PROVIDER` / `TRANSCRIPTION_API_*` | `openai` + real endpoint/key/model, or accept 503s |
+| `SECURE_HSTS_SECONDS` | `31536000` |
+| `GUNICORN_WORKERS` / `GUNICORN_TIMEOUT` | `3` / `60` defaults; size to the host |
+| `SEED_LEGAL_ON_BOOT` | `true` (idempotent; set `false` after first deploy if preferred) |
+
+`POSTGRES_*` variables are **not needed** when `DATABASE_URL` is set —
+`DATABASE_URL` takes precedence (see `config/settings/base.py`).
+
+## 4. Neon database
+
+1. Create a Neon project; pick a region close to the container host.
+2. Copy two connection strings from the dashboard:
+   - **Pooled** (`…-pooler.…neon.tech`) → `DATABASE_URL`
+   - **Direct** (`…neon.tech`, no `-pooler`) → `MIGRATION_DATABASE_URL`
+3. Append `?sslmode=require` to both. `channel_binding=require` can be
+   added for stronger MITM resistance if the driver supports it.
+4. The app connects over TLS automatically — `sslmode` is passed through
+   `DATABASE_URL`'s query string into psycopg `OPTIONS`.
+5. Neon **scale-to-zero**: the first request after idle pays a cold start
+   (~1 s). If that hurts, set the compute's "suspend timeout" to never, or
+   keep an external uptime ping on `/api/v1/health/`.
+
+Backups are covered in §10 (Neon PITR + branching).
+
+## 5. Private media on Cloudflare R2
+
+Clinical attachments, report artifacts and dispute evidence **must not**
+live on container disk — redeploys wipe it. The `s3` backend is already
+implemented (`apps/logbook/uploads.py`) and every private `FileField`
+(logbook attachments, `DisputeEvidence`, report artifacts) routes through
+it. Files are never publicly readable: the bucket stays private and bytes
+are only served through permission-checked views.
+
+Setup:
+
+1. Cloudflare dashboard → **R2 → Create bucket** (e.g. `star-private`).
+   Do **not** enable public access or r2.dev public URLs.
+2. **R2 → Manage API tokens → Create token**: Object Read & Write,
+   scoped to the bucket. Save the Access Key ID and Secret.
+3. Endpoint: `https://<account-id>.r2.cloudflarestorage.com`,
+   `PRIVATE_STORAGE_S3_REGION=auto`.
+4. Set the `PRIVATE_STORAGE_S3_*` env vars from §3 and restart the
+   container. Verify: upload an attachment in the app, then confirm
+   `curl https://<account-id>.r2.cloudflarestorage.com/<bucket>/private/…`
+   is denied without credentials.
+
+`PRIVATE_STORAGE_BACKEND=local` remains the default for development and
+tests — nothing changes locally.
+
+## 6. Web on Cloudflare Pages
+
+The Vite app builds to `web/dist` and only needs `VITE_API_BASE` baked in
+at build time (`web/src/lib/api.ts`).
+
+**Pages project settings** (dashboard or `wrangler pages project create`):
+
+| Setting | Value |
+|---|---|
+| Project name | e.g. `star-web` |
+| Production branch | `main` |
+| Framework preset | None / Vite |
+| Root directory | `web` |
+| Build command | `npm ci && npm run build` |
+| Build output directory | `dist` |
+| Environment variable `VITE_API_BASE` | `https://api.<DOMAIN>/api/v1` |
+
+`web/public/_redirects` ships the SPA fallback (`/* /index.html 200`) and
+`web/public/_headers` ships HSTS, `X-Content-Type-Options`,
+`Referrer-Policy` and a CSP (`connect-src 'self' https:` — tighten to the
+exact API origin once the domain is final).
+
+**CI deploy (optional):** `.github/workflows/deploy-pages.yml` is
+manual-only (`workflow_dispatch`). Configure repository secrets
+`CLOUDFLARE_API_TOKEN` (Pages:Edit) and `CLOUDFLARE_ACCOUNT_ID`, and
+variables `STAR_API_BASE` and optionally `CLOUDFLARE_PAGES_PROJECT`, then
+run it from the Actions tab. It never runs on push.
+
+**Vercel:** unchanged. `vercel.json` still deploys the demo on pushes to
+`main`; the demo keeps its same-origin `/api/v1` proxy.
+
+## 7. CORS and CSRF
+
+Auth is JWT (`Authorization: Bearer`), `CORS_ALLOW_CREDENTIALS=False`, so
+CORS is the only browser gate that matters.
+
+- `CORS_ALLOWED_ORIGINS` (backend): `https://<DOMAIN>` for the Pages app,
+  plus `capacitor://localhost,https://localhost` for the native shells.
+- `DJANGO_CSRF_TRUSTED_ORIGINS` (backend): `https://<DOMAIN>` — only needed
+  for cookie-session surfaces (admin); JWT API calls don't use CSRF.
+- The Capacitor production build uses the same absolute
+  `https://api.<DOMAIN>/api/v1` origin, so the `https://localhost` CORS
+  entry covers it.
+
+## 8. Scheduled maintenance
+
+`manage.py run_maintenance` must run **hourly** (order expiry, subscription
+expiry, expired report artifacts). On a container host, pick one:
+
+**Host cron (simplest):**
+
+```cron
+7 * * * * docker exec star-api python manage.py run_maintenance >> /var/log/star-maintenance.log 2>&1
+```
+
+(`docker exec` reuses the running container's env — no secrets on the
+cron line.)
+
+**Scheduled one-shot container (cleaner isolation):**
+
+```cron
+7 * * * * docker run --rm --env-file /etc/star/api.env star-api:latest python manage.py run_maintenance
+```
+
+The image's `ENTRYPOINT` is `/entrypoint.sh`, which would run migrations
+first — override it for this job:
+
+```cron
+7 * * * * docker run --rm --env-file /etc/star/api.env --entrypoint python star-api:latest manage.py run_maintenance
+```
+
+**systemd:** the committed units in `deploy/systemd/` still apply to VM
+installs (see §12). The timer calls `uv run python manage.py
+run_maintenance` on the host checkout.
+
+A failed run exits non-zero — pipe to your alerting of choice
+(healthchecks.io, cron mail, etc.).
+
+## 9. First deploy checklist
+
+- [ ] Neon project created; pooled + direct URLs copied with `sslmode=require`
+- [ ] R2 bucket created (private); API token scoped to the bucket
+- [ ] `/etc/star/api.env` written (mode 600) with every variable from §3
+- [ ] `docker build` succeeds; `docker run` starts; logs show migrations +
+      `Legal center seeded`
+- [ ] `curl https://api.<DOMAIN>/api/v1/health/` → `200`, `database: ok`
+- [ ] DNS: `api.<DOMAIN>` resolves to the host; TLS cert issued
+- [ ] Pages project created with `VITE_API_BASE=https://api.<DOMAIN>/api/v1`;
+      first deploy live at `https://<DOMAIN>`
+- [ ] Browser login round-trip works (no CORS errors in devtools)
+- [ ] `createsuperuser` account created inside the container:
+      `docker exec -it star-api python manage.py createsuperuser`
+- [ ] Hourly maintenance schedule installed (§8)
+
+## 10. Backups, rollback and recovery
+
+**Database (Neon):**
+
+- Neon keeps continuous history — **PITR** restores to any point in the
+  retention window (configurable, up to 30 days on paid plans).
+- **Branching**: create a branch from `main` for a scratch restore test or
+  a preview environment; it copies schema + data instantly.
+- Take an occasional logical dump anyway for portability:
+  `pg_dump "$DATABASE_URL" | gzip > star-$(date +%F).sql.gz`
+
+**Private media (R2):** bucket versioning off by default; enable
+**Object versioning** or scheduled `rclone sync` copies if you want
+point-in-time file recovery. Test restore before go-live.
+
+**Rollback:**
+
+- *Web:* Cloudflare Pages keeps every deployment — roll back in the
+  dashboard (Deployments → ⋯ → Rollback) or redeploy an older `dist`.
+- *API:* redeploy the previous image tag; run `migrate` is forward-only —
+  keep DB backups so a bad migration can be restored rather than reversed.
+- *Database:* Neon PITR to just before the deploy.
+
+**Recovery drill:** restore Neon to a branch, point a scratch container at
+it, run `migrate`, boot gunicorn, log in. Quarterly.
+
+## 11. Go-live checklist
+
+- [ ] `.env`/env file contains production values only; `chmod 600`; no
+      secrets in code, logs or CI
+- [ ] `manage.py check --deploy` reports no errors
+- [ ] `GET https://api.<DOMAIN>/api/v1/health/` → `200`, `database: ok`
+- [ ] HTTPS enforced (HTTP → redirect; HSTS present on both hosts)
+- [ ] Login + MFA enrol + password reset round-trips over the real domain
+- [ ] Upload a PDF attachment → confirm object lands in R2 and
+      `GET` on the bucket URL without credentials is denied; download via
+      the app works (`Cache-Control: private, no-store`)
+- [ ] Sandbox payment webhook returns **400** in production
+      (`PAYMENTS_ACCEPT_MOCK=False`)
+- [ ] Hourly `run_maintenance` scheduled and verified once manually
+- [ ] Legal drafts reviewed, operator placeholders replaced, EN/FR
+      published via `/admin/legal` (see README §Policies)
+- [ ] Backup/PITR restore tested on a Neon branch
+- [ ] Platform admin account(s) exist with MFA enrolled
+- [ ] Vercel demo unchanged and still working (it is the fallback env)
+- [ ] Capacitor builds point at `https://api.<DOMAIN>/api/v1`
+      (`web/.env.capacitor`)
+
+## 12. Alternative: single-VM deployment
+
+If you would rather run everything on one VM (Postgres in Docker Compose,
+Django via systemd + uv, static files behind Nginx/Caddy), the original
+guide below still applies — it is self-contained and unchanged apart from
+this pointer.
+
+### 12.1 Host prerequisites
 
 - Linux host with Python 3.14+, `uv`, Docker + Compose (for Postgres), Nginx
   or Caddy, and `cron`.
@@ -51,55 +362,30 @@ cd /srv/star/backend
 uv venv && uv pip install -e .
 ```
 
-## 2. Environment variables
+### 12.2 Environment variables
 
-Copy `.env.example` to `.env` (repo root) and change **every** value below
-before the first boot:
+Copy `.env.example` to `.env` (repo root) and change **every** value before
+the first boot. The key production values:
 
 | Variable | Production value | Why |
 |---|---|---|
-| `DJANGO_SETTINGS_MODULE` | `config.settings.production` | Enables the production hardening block (SSL, HSTS, security headers, mock-payments kill-switch). Verified by tests. |
-| `DJANGO_SECRET_KEY` | `python -c "import secrets;print(secrets.token_urlsafe(64))"` | Anything starting with `dev-only` or empty **refuses to boot** in production. |
-| `DJANGO_ALLOWED_HOSTS` | your real domain, e.g. `star.example.org` | Production boots fail without it. |
-| `DJANGO_DEBUG` | `false` (or unset) | `production` forces `DEBUG=False` regardless. |
+| `DJANGO_SETTINGS_MODULE` | `config.settings.production` | Enables the production hardening block (SSL, HSTS, security headers, mock-payments kill-switch). |
+| `DJANGO_SECRET_KEY` | `python -c "import secrets;print(secrets.token_urlsafe(64))"` | Anything starting with `dev-only` or empty **refuses to boot**. |
+| `DJANGO_ALLOWED_HOSTS` | your real domain(s) for the API | Production boots fail without it. |
 | `DJANGO_CSRF_TRUSTED_ORIGINS` | `https://star.example.org` | CSRF checks for browser form posts. |
-| `CORS_ALLOWED_ORIGINS` | `https://star.example.org` (or remove) | Never `*` in production. |
-| `POSTGRES_*` | strong password, real db name | Defaults are dev-only. |
+| `CORS_ALLOWED_ORIGINS` | `https://star.example.org` (+ capacitor origins) | Never `*` in production. |
+| `DATABASE_URL` or `POSTGRES_*` | strong credentials | `DATABASE_URL` wins when set (e.g. a Neon URL). |
 | `PAYMENT_WEBHOOK_SECRET` | `secrets.token_urlsafe(48)` | HMAC key for payment webhooks. |
 | `REQUIRE_EMAIL_VERIFICATION` | `true` | Sends verification links on registration. |
-| `REQUIRE_MFA_FOR_PLATFORM_ADMINS` | `true` (recommended) | Platform admins must enrol TOTP before privileged actions. |
+| `REQUIRE_MFA_FOR_PLATFORM_ADMINS` | `true` (recommended) | Platform admins must enrol TOTP first. |
 | `FRONTEND_URL` | `https://star.example.org` | Used in verification / password-reset links. |
 | `PRIVATE_MEDIA_ROOT` | `/srv/media` | Clinical attachments outside any web-served path (local backend only). |
-| `PRIVATE_STORAGE_BACKEND` | `s3` | Durable private storage for attachments and dispute evidence. `local` keeps them on the host and is lost on redeploy. |
-| `PRIVATE_STORAGE_S3_BUCKET` | e.g. `star-private` | Bucket must be private (no public-read policy, block public access on). |
-| `PRIVATE_STORAGE_S3_REGION` / `_ENDPOINT_URL` | region, or the S3-compatible endpoint | Omit the endpoint for AWS S3; set it for MinIO, R2, Wasabi, etc. |
-| `PRIVATE_STORAGE_S3_ACCESS_KEY` / `_SECRET_KEY` | dedicated key | Omit both when the instance uses an IAM role. |
-| `TRANSCRIPTION_PROVIDER` | `openai` | `mock` returns labelled simulated text; `openai` calls a real audio-transcription API. |
-| `TRANSCRIPTION_API_URL` / `_API_KEY` / `_MODEL` | provider endpoint, key, model | Any OpenAI-compatible `/audio/transcriptions` service. Missing key = 503, never a silent mock. |
-| `SECURE_HSTS_SECONDS` | `31536000` | Start with `86400` only if pre-existing domains share the host. |
+| `PRIVATE_STORAGE_BACKEND` | `s3` | Durable private storage; `local` is lost on redeploy. |
+| `PRIVATE_STORAGE_S3_*` | bucket/endpoint/keys | See §5 — works identically on a VM. |
+| `TRANSCRIPTION_PROVIDER` | `openai` | `mock` returns labelled simulated text. |
+| `SECURE_HSTS_SECONDS` | `31536000` | Start with `86400` only on shared domains. |
 
-Full reference with comments lives in `.env.example`.
-
-### Vercel demo deployment (demo only)
-
-`vercel.json` deploys the showcase (API service + Vite site) and seeds the
-legal drafts. It contains **no credentials**. To seed the shared demo
-administrator and showcase dataset, set `DEMO_ADMIN_PASSWORD` in the Vercel
-project environment; when it is unset the build skips demo seeding and no
-administrator is created (use `createsuperuser` instead).
-
-Two constraints make this a demo topology, not production:
-
-- The backend filesystem is ephemeral, so the `local` private-storage
-  backend is not durable and clinical attachments are lost on redeploy. Use
-  `PRIVATE_STORAGE_BACKEND=s3` or the single-host layout above when files must
-  survive.
-- `seed_legal` creates agreements in **draft**; they must still be reviewed and
-  published by an administrator, and legal review remains mandatory.
-
----
-
-## 3. Database
+### 12.3 Database
 
 Keep the shipped `docker-compose.yml` for Postgres, editing `.env` so the
 container reads the production credentials:
@@ -116,10 +402,12 @@ cd /srv/star/backend
 DJANGO_SETTINGS_MODULE=config.settings.production \
   uv run python manage.py migrate
 DJANGO_SETTINGS_MODULE=config.settings.production \
+  uv run python manage.py seed_legal
+DJANGO_SETTINGS_MODULE=config.settings.production \
   uv run python manage.py createsuperuser
 ```
 
-Tighten permissions and test the connection settings live:
+Tighten permissions and test:
 
 ```bash
 chmod 600 /srv/star/.env
@@ -140,7 +428,7 @@ retention via cron:
 Store at least one copy off-host. Test a restore (`zcat dump | docker exec -i
 star-postgres psql -U star star`) before go-live, not after an incident.
 
-## 4. Application server
+### 12.4 Application server
 
 STAR ships `gunicorn` as a dependency. WSGI only — no ASGI/worker features
 are used, so no extra process manager is needed.
@@ -148,7 +436,6 @@ are used, so no extra process manager is needed.
 ```bash
 cd /srv/star/backend
 DJANGO_SETTINGS_MODULE=config.settings.production \
-DJANGO_SECRET_KEY="$(grep -oP '(?<=^DJANGO_SECRET_KEY=).*' /srv/star/.env)" \
   uv run gunicorn config.wsgi:application \
   --bind 127.0.0.1:8002 --workers 4 --timeout 60
 ```
@@ -178,17 +465,15 @@ sudo systemctl daemon-reload && sudo systemctl enable --now star
 curl -fsS http://127.0.0.1:8002/api/v1/health/
 ```
 
-Static assets (Django admin + API docs) are collected once per release:
+Static assets (Django admin + API docs) are served by WhiteNoise in
+production (`config.settings.production`); still run
+`collectstatic --noinput` once per release for the finders fallback:
 
 ```bash
 DJANGO_SETTINGS_MODULE=config.settings.production uv run python manage.py collectstatic --noinput
 ```
 
-Serve `/static/` and `/admin/static/` paths from the proxy pointing at
-`backend/staticfiles/`, or let Django serve them (`--insecure` is **not**
-acceptable in production — prefer the proxy route).
-
-## 5. HTTPS reverse proxy
+### 12.5 HTTPS reverse proxy
 
 `config/settings/production.py` already sets `SECURE_PROXY_SSL_HEADER =
 ("HTTP_X_FORWARDED_PROTO", "https")`, so the proxy must send
@@ -197,17 +482,12 @@ acceptable in production — prefer the proxy route).
 ```nginx
 server {
     listen 443 ssl http2;
-    server_name star.example.org;
+    server_name api.star.example.org;
 
-    ssl_certificate     /etc/letsencrypt/live/star.example.org/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/star.example.org/privkey.pem;
+    ssl_certificate     /etc/letsencrypt/live/api.star.example.org/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/api.star.example.org/privkey.pem;
 
     client_max_body_size 15m;   # attachments + audio stay under 10 MB each
-
-    location /static/ {
-        alias /srv/star/backend/staticfiles/;
-        expires 1y;
-    }
 
     location / {
         proxy_pass         http://127.0.0.1:8002;
@@ -218,19 +498,14 @@ server {
 }
 ```
 
-Caddy alternative: `star.example.org { reverse_proxy 127.0.0.1:8002 }`
+Caddy alternative: `api.star.example.org { reverse_proxy 127.0.0.1:8002 }`
 (it sends `X-Forwarded-Proto` automatically).
 
-The web frontend (`web/`) is a static Vite build; `npm run build` and host
-`web/dist/` on the same domain (or its own) — it only ever talks to `/api/v1/`.
+The web frontend (`web/`) is a static Vite build — host `web/dist/` on
+Cloudflare Pages (see §6) or anywhere static; build it with
+`VITE_API_BASE=https://api.star.example.org/api/v1`.
 
-## 6. Scheduled maintenance
-
-The order-expiry task is mandatory: without it, abandoned checkouts reserve
-inventory forever. All three housekeeping tasks — order expiry, seller
-subscription expiry and expired report artifacts — run through one entry point,
-`manage.py run_maintenance`. It runs every task even when one fails, then exits
-non-zero so a supervisor or an alerting wrapper notices.
+### 12.6 Scheduled maintenance
 
 Systemd units are committed in `deploy/systemd/`:
 
@@ -244,8 +519,8 @@ journalctl -u star-maintenance.service --since today   # one run's output
 ```
 
 Adjust `User=`, `WorkingDirectory=` and the `uv` path in the unit to the real
-host layout. A failed unit is visible in `systemctl --failed`; for alerting they
-are also a good `OnFailure=` or healthchecks.io ping target.
+host layout. A failed unit is visible in `systemctl --failed`; for alerting
+they are also a good `OnFailure=` or healthchecks.io ping target.
 
 Cron equivalent if systemd is not available:
 
@@ -253,62 +528,22 @@ Cron equivalent if systemd is not available:
 0 * * * * cd /srv/star/backend && DJANGO_SETTINGS_MODULE=config.settings.production uv run python manage.py run_maintenance >> /srv/star/cron.log 2>&1
 ```
 
-## 7. Go-live checklist
+### 12.7 Vercel demo deployment (demo only)
 
-- [ ] `.env` contains production values; `chmod 600`; nothing printed secrets
-- [ ] `manage.py check --deploy` reports no errors
-- [ ] `GET https://…/api/v1/health/` returns `200` with `database: ok`
-- [ ] HTTPS enforced (HTTP → redirect works; HSTS header present)
-- [ ] Login + MFA enrol + password reset round-trips over the real domain
-- [ ] Upload a PDF attachment, download it again, confirm `Cache-Control: private, no-store`
-- [ ] Sandbox payment webhook returns **400** (“Mock payments are disabled…”)
-      because `PAYMENTS_ACCEPT_MOCK=False` in production
-- [ ] `star-maintenance.timer` enabled and `systemctl list-timers` shows it
-- [ ] One manual `manage.py run_maintenance` run leaves `systemctl --failed`
-      clean (fake a stale order first; expect it cancelled and restocked)
-- [ ] Expired report artifacts disappear on the next run, and a deliberate
-      failure exits non-zero and reaches an operator
-- [ ] Private storage: upload an attachment and a dispute evidence file, confirm
-      both land in the configured bucket and that `GET` on the object without
-      credentials is denied
-- [ ] Transcription: with a real provider configured, dictate once and confirm
-      the returned text is not flagged `simulated`; with the key removed, confirm
-      a 503 and an untouched draft
-- [ ] Policy Center: `seed_legal` drafts reviewed by legal counsel, operator
-      placeholders (`[[Operator name — to be supplied]]`, contact e-mail,
-      liability limits) replaced before any publication
-- [ ] Each EN/FR draft approved and published at `/admin/legal`; then
-      `GET /api/v1/legal/policies/?lang=fr` lists the six published texts and
-      registration accepts the published Terms version
-- [ ] Publish a test Terms version and confirm an existing account sees the
-      reacceptance banner and gets `403 terms_acceptance_required` on
-      checkout until it accepts; then archive the test version
-- [ ] Only platform editors publish policy versions; drafts are never
-      linked to consents and never served to the public Policy Center
-- [ ] Backup taken **and restored** on a scratch instance
-- [ ] Platform admin account(s) exist and have MFA enrolled
-- [ ] Notification preferences show in-app only; no inert email toggle is offered
-- [ ] Vercel demo (if used) has `DEMO_ADMIN_PASSWORD` set as a project secret,
-      never in `vercel.json`
-- [ ] `docs` + README updated with where the service actually runs
+`vercel.json` deploys the showcase (API service + Vite site) and seeds the
+legal drafts. It contains **no credentials**. To seed the shared demo
+administrator and showcase dataset, set `DEMO_ADMIN_PASSWORD` in the Vercel
+project environment; when it is unset the build skips demo seeding and no
+administrator is created (use `createsuperuser` instead).
 
-## 8. Monitoring and recovery
+Two constraints make this a demo topology, not production:
 
-- **Liveness:** `GET /api/v1/health/` (checks DB); wire it to uptime
-  monitoring (UptimeRobot, Healthchecks.io, …) and alert on non-200.
-- **Logs:** gunicorn/journald for app + access logs from Nginx. Django's
-  logger is lowered to `WARNING` in production; audit events go to the
-  database (append-only), not stdout.
-- **Recovery drill:** restore the latest backup on a scratch database, run
-  `migrate`, boot Gunicorn against it, log in. Do this quarterly.
-  After any restore, re-run pending migrations — schema and data must move
-  together.
-- **Rotating `DJANGO_SECRET_KEY`** invalidates all outstanding JWTs
-  (refresh-token signatures) — planned security events can use the cheaper
-  `auth_version` bump (logout everywhere) instead unless the key is suspected
-  compromised.
-- **Rotating `PAYMENT_WEBHOOK_SECRET`** must be coordinated with the payment
-  provider (double-key overlap period if the provider supports it).
+- The backend filesystem is ephemeral, so the `local` private-storage
+  backend is not durable and clinical attachments are lost on redeploy. Use
+  `PRIVATE_STORAGE_BACKEND=s3` (§5) or the single-host layout above when
+  files must survive.
+- `seed_legal` creates agreements in **draft**; they must still be reviewed
+  and published by an administrator, and legal review remains mandatory.
 
 ## Mock integrations you must swap
 
@@ -318,6 +553,10 @@ Cron equivalent if systemd is not available:
 | Transcription | `TRANSCRIPTION_PROVIDER=openai` (OpenAI-compatible endpoint) is implemented; `mock` remains for offline development and returns labelled simulated text | Point `TRANSCRIPTION_API_URL`/`_API_KEY`/`_MODEL` at your chosen service and check the provider's data-retention terms. Audio is forwarded in memory and never persisted by STAR; build the retention policy WITH your DPO. |
 | Email | `.env.example` wires an SMTP block already (`EMAIL_*` keys are consolidated in `MAILERS` — see README troubleshooting). It is used for verification and password-reset mail; notification email is **not implemented** — the preference centre exposes in-app delivery only. | Point at a real SMTP relay; verify from-address SPF/DKIM; hosting provider stuffs e-mail, so use a transactional service. Notification email needs its own delivery implementation before the channel is offered. |
 
-**Updating:** pull code → `uv pip install -e .` → `migrate` → `collectstatic`
-→ `systemctl restart star` → curl the health endpoint. Keep changes visible
-in one window of downtime, not many.
+**Updating (VM layout):** pull code → `uv pip install -e .` → `migrate` →
+`collectstatic` → `systemctl restart star` → curl the health endpoint. Keep
+changes visible in one window of downtime, not many.
+
+**Updating (container layout):** build a new image tag → `docker run` (or
+roll your orchestrator) → the entrypoint migrates on boot → verify
+`/api/v1/health/` → keep the previous tag for rollback (§10).

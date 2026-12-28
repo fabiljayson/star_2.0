@@ -43,3 +43,19 @@ def test_s3_storage_has_no_url(settings):
     assert storage.location == "private"
     with pytest.raises(ValueError, match="not accessible via a URL"):
         storage.url("disputes/example.pdf")
+
+
+def test_s3_addressing_style_is_optional(settings):
+    pytest.importorskip("storages", reason="django-storages is optional at test time")
+    settings.PRIVATE_STORAGE_BACKEND = "s3"
+    settings.PRIVATE_STORAGE_S3_BUCKET = "star-private-test"
+    settings.PRIVATE_STORAGE_S3_ENDPOINT_URL = "https://account.r2.cloudflarestorage.com"
+    settings.PRIVATE_STORAGE_S3_REGION = "auto"
+    settings.PRIVATE_STORAGE_S3_ACCESS_KEY = "test-key"
+    settings.PRIVATE_STORAGE_S3_SECRET_KEY = "test-secret"
+    settings.PRIVATE_STORAGE_S3_ADDRESSING_STYLE = "path"
+
+    storage = uploads.build_private_storage()
+
+    assert storage.addressing_style == "path"
+    assert storage.endpoint_url == "https://account.r2.cloudflarestorage.com"
