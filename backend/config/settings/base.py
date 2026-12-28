@@ -244,6 +244,11 @@ PRIVATE_STORAGE_S3_REGION = os.environ.get("PRIVATE_STORAGE_S3_REGION", "")
 PRIVATE_STORAGE_S3_ENDPOINT_URL = os.environ.get(
     "PRIVATE_STORAGE_S3_ENDPOINT_URL", ""
 )
+# Optional boto3 addressing style ("path"/"virtual") for S3-compatible stores
+# that require it; leave empty for the boto3 default.
+PRIVATE_STORAGE_S3_ADDRESSING_STYLE = os.environ.get(
+    "PRIVATE_STORAGE_S3_ADDRESSING_STYLE", ""
+)
 PRIVATE_STORAGE_S3_ACCESS_KEY = os.environ.get(
     "PRIVATE_STORAGE_S3_ACCESS_KEY", ""
 )

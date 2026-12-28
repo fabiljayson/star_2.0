@@ -69,6 +69,10 @@ class TestSettingsInvariants:
         assert production.X_FRAME_OPTIONS == "DENY"
         assert production.SECURE_PROXY_SSL_HEADER == ("HTTP_X_FORWARDED_PROTO", "https")
         assert production.ALLOWED_HOSTS == ["star.example.com"]
+        assert "whitenoise.middleware.WhiteNoiseMiddleware" in production.MIDDLEWARE
+        # Only the non-sensitive health probe may bypass the HTTPS redirect so
+        # container healthchecks work over plain HTTP inside the private network.
+        assert production.SECURE_REDIRECT_EXEMPT == [r"^api/v1/health/$"]
 
     def test_production_rejects_weak_or_missing_secret(self, monkeypatch):
         from config.settings import base as base_module
