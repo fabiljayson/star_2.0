@@ -96,8 +96,20 @@ The entrypoint (`backend/docker/entrypoint.sh`) on every start:
 3. `exec gunicorn config.wsgi:application` on `0.0.0.0:8002`.
 
 It **never** runs `seed_demo` or `seed_showcase` — those are development
-only. Run a single replica during migrations if you scale out; concurrent
-first-boot migrations are not safe.
+only.
+
+**More than one instance?** Set `RUN_MIGRATIONS_ON_BOOT=false` on every
+replica and run migrations once as a separate job before rolling out:
+
+```bash
+docker run --rm --env-file /etc/star/api.env --entrypoint python \
+  star-api:<tag> manage.py migrate --noinput
+```
+
+Concurrent first-boot migrations race; `seed_legal` uses `get_or_create`
+and is *probably* safe under a race, but for a clean multi-replica rollout
+set `SEED_LEGAL_ON_BOOT=false` on the extra replicas too (the first boot
+already created the drafts).
 
 Terminate TLS in front of the container (Caddy, Nginx, or your host's
 load balancer). Minimal Caddyfile:
@@ -145,6 +157,7 @@ Docker secrets — never baked into the image). Full commented reference:
 | `SECURE_HSTS_SECONDS` | `31536000` |
 | `GUNICORN_WORKERS` / `GUNICORN_TIMEOUT` | `3` / `60` defaults; size to the host |
 | `SEED_LEGAL_ON_BOOT` | `true` (idempotent; set `false` after first deploy if preferred) |
+| `RUN_MIGRATIONS_ON_BOOT` | `true` — set `false` on every replica when running >1 instance; run `migrate` once as a separate job first |
 
 `POSTGRES_*` variables are **not needed** when `DATABASE_URL` is set —
 `DATABASE_URL` takes precedence (see `config/settings/base.py`).
