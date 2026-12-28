@@ -1,0 +1,9 @@
+# Security headers for the Cloudflare Pages deployment.
+# CSP note: connect-src allows any HTTPS origin because the API hostname is
+# fixed at build time via VITE_API_BASE; tighten to the exact
+# https://api.<domain> origin once the production domain is chosen.
+/*
+  Strict-Transport-Security: max-age=31536000; includeSubDomains; preload
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob:; connect-src 'self' https:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'

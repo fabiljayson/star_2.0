@@ -41,3 +41,4 @@ mobile/.packages
 .pgdata/
 .vercel
 .env*
+!.env.capacitor.example
