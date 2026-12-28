@@ -11,7 +11,7 @@
     "test:watch": "vitest",
     "preview": "vite preview",
     "cap": "cap",
-    "build:cap": "npm run build && cap sync"
+    "build:cap": "VITE_API_BASE=\"${VITE_API_BASE:-https://star-2-0.vercel.app/api/v1}\" npm run build && cap sync"
   },
   "dependencies": {
     "@capacitor/android": "^9.2.1",
