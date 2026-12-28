@@ -1,0 +1,47 @@
+name: Deploy web to Cloudflare Pages
+
+# Manual only — never runs on push. Requires repository configuration:
+#   secrets.CLOUDFLARE_API_TOKEN   (Pages:Edit on the account)
+#   secrets.CLOUDFLARE_ACCOUNT_ID
+#   vars.STAR_API_BASE             e.g. https://api.example.com/api/v1
+#   vars.CLOUDFLARE_PAGES_PROJECT  optional, defaults to "star-web"
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Build and deploy web to Pages
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - name: Require API base
+        env:
+          STAR_API_BASE: ${{ vars.STAR_API_BASE }}
+        run: |
+          if [ -z "$STAR_API_BASE" ]; then
+            echo "::error::Set the STAR_API_BASE repository variable (e.g. https://api.example.com/api/v1)"
+            exit 1
+          fi
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Build
+        env:
+          VITE_API_BASE: ${{ vars.STAR_API_BASE }}
+        run: npm run build
+      - name: Deploy to Cloudflare Pages
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy dist --project-name=${{ vars.CLOUDFLARE_PAGES_PROJECT || 'star-web' }}
