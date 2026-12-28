@@ -9,7 +9,7 @@ import { ErrorState } from '../components/ErrorState'
 import { Spinner } from '../components/Spinner'
 import { ApiError, apiFetch } from '../lib/api'
 import { formatDateTime } from '../lib/format'
-import type { Notification, NotificationPreference } from '../lib/types'
+import type { Notification, NotificationPreference, Page } from '../lib/types'
 
 export function NotificationCenter() {
   const queryClient = useQueryClient()
@@ -18,7 +18,7 @@ export function NotificationCenter() {
 
   const notificationsQuery = useQuery({
     queryKey: ['notifications'],
-    queryFn: () => apiFetch<Notification[]>('/notifications/'),
+    queryFn: () => apiFetch<Page<Notification>>('/notifications/'),
   })
   const unreadQuery = useQuery({
     queryKey: ['notifications-unread'],
@@ -59,7 +59,7 @@ export function NotificationCenter() {
     },
   })
 
-  const notifications = notificationsQuery.data ?? []
+  const notifications = notificationsQuery.data?.results ?? []
   const unreadCount = unreadQuery.data?.count ?? 0
 
   if (notificationsQuery.isPending && notifications.length === 0) {
