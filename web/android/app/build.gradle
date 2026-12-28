@@ -1,5 +1,28 @@
 apply plugin: 'com.android.application'
 
+// Release signing: credentials come from web/android/keystore.properties
+// (gitignored — copy keystore.properties.example) or ANDROID_KEYSTORE_*
+// environment variables. Never commit the keystore or passwords.
+def keystorePropertiesFile = rootProject.file("keystore.properties")
+def keystoreProperties = new Properties()
+if (keystorePropertiesFile.exists()) {
+    keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
+}
+def signingValue = { String propKey, String envKey ->
+    keystoreProperties.getProperty(propKey) ?: System.getenv(envKey)
+}
+def hasReleaseSigning = signingValue('storeFile', 'ANDROID_KEYSTORE_PATH') != null
+if (hasReleaseSigning) {
+    android.signingConfigs {
+        release {
+            storeFile file(signingValue('storeFile', 'ANDROID_KEYSTORE_PATH'))
+            storePassword signingValue('storePassword', 'ANDROID_KEYSTORE_PASSWORD')
+            keyAlias signingValue('keyAlias', 'ANDROID_KEYSTORE_KEY_ALIAS')
+            keyPassword signingValue('keyPassword', 'ANDROID_KEYSTORE_KEY_PASSWORD')
+        }
+    }
+}
+
 def androidxAppCompatVersion = rootProject.ext.androidxAppCompatVersion
 def androidxCoordinatorLayoutVersion = rootProject.ext.androidxCoordinatorLayoutVersion
 def coreSplashScreenVersion = rootProject.ext.coreSplashScreenVersion
@@ -24,6 +47,9 @@ android {
     }
     buildTypes {
         release {
+            if (hasReleaseSigning) {
+                signingConfig signingConfigs.release
+            }
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }

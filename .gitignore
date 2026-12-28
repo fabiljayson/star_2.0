@@ -37,6 +37,11 @@ mobile/.packages
 .DS_Store
 *.swp
 
+# ── Android signing (never commit) ──
+keystore.properties
+*.jks
+*.keystore
+
 # ── Local volumes ──
 .pgdata/
 .vercel

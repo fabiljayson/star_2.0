@@ -1,0 +1,52 @@
+# Render blueprint for the STAR API container (alternative host).
+# Import via Render dashboard → New → Blueprint, or `render blueprint launch`.
+# All secrets go in the Render dashboard env vars — never in this file.
+services:
+  - type: web
+    name: star-api
+    runtime: docker
+    region: frankfurt
+    plan: starter # billed — confirm plan/pricing before first deploy
+    numInstances: 1
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    healthCheckPath: /api/v1/health/
+    envVars:
+      - key: DJANGO_SETTINGS_MODULE
+        value: config.settings.production
+      - key: DJANGO_SECRET_KEY
+        sync: false # set in dashboard
+      - key: DJANGO_ALLOWED_HOSTS
+        sync: false
+      - key: DJANGO_CSRF_TRUSTED_ORIGINS
+        sync: false
+      - key: CORS_ALLOWED_ORIGINS
+        sync: false
+      - key: DATABASE_URL
+        sync: false # Neon pooled URL + ?sslmode=require
+      - key: MIGRATION_DATABASE_URL
+        sync: false # Neon direct URL + ?sslmode=require
+      - key: FRONTEND_URL
+        sync: false
+      - key: REQUIRE_EMAIL_VERIFICATION
+        value: "true"
+      - key: REQUIRE_MFA_FOR_PLATFORM_ADMINS
+        value: "true"
+      - key: PRIVATE_STORAGE_BACKEND
+        value: s3
+      - key: PRIVATE_STORAGE_S3_BUCKET
+        sync: false
+      - key: PRIVATE_STORAGE_S3_REGION
+        value: auto
+      - key: PRIVATE_STORAGE_S3_ENDPOINT_URL
+        sync: false
+      - key: PRIVATE_STORAGE_S3_ACCESS_KEY
+        sync: false
+      - key: PRIVATE_STORAGE_S3_SECRET_KEY
+        sync: false
+      - key: RUN_MIGRATIONS_ON_BOOT
+        value: "true" # single instance; set false + migrate job if scaling out
+      - key: SEED_LEGAL_ON_BOOT
+        value: "true"
+      - key: GUNICORN_WORKERS
+        value: "3"

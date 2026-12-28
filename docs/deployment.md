@@ -40,6 +40,11 @@ recommended topology is deliberately boring:
 - [12. Alternative: single-VM deployment](#12-alternative-single-vm-deployment)
 - [Mock integrations you must swap](#mock-integrations-you-must-swap)
 
+Companion docs: [mobile-builds.md](mobile-builds.md) (signed Android/iOS
+builds), [device-test-checklist.md](device-test-checklist.md) (on-device
+verification), [owner-walkthrough.md](owner-walkthrough.md) (demo +
+sign-off).
+
 ---
 
 ## 1. Architecture and DNS
@@ -302,11 +307,23 @@ A failed run exits non-zero — pipe to your alerting of choice
 **Database (Neon):**
 
 - Neon keeps continuous history — **PITR** restores to any point in the
-  retention window (configurable, up to 30 days on paid plans).
+  retention window (configurable, up to 30 days on paid plans). Restore
+  drill: create a branch from `main`, or use Console → Branches →
+  "Restore to point in time"; then point a scratch container's
+  `DATABASE_URL` at the restored branch and run `manage.py check`.
 - **Branching**: create a branch from `main` for a scratch restore test or
   a preview environment; it copies schema + data instantly.
 - Take an occasional logical dump anyway for portability:
   `pg_dump "$DATABASE_URL" | gzip > star-$(date +%F).sql.gz`
+
+**Drill result (2026-12-28, project `star-prod` / `hidden-hall-85872304`,
+aws-eu-central-1, PG 17):** created branch `restore-drill` with
+`parent_timestamp` ~1 minute in the past via the Neon API — branch reached
+`ready` state with `parent-data` init, confirming point-in-time restore
+works; branch deleted afterwards. Note: this project's
+`history_retention_seconds` is 21600 (6 h) on the current plan — the PITR
+window is short, so take a `pg_dump` before risky operations (migrations,
+bulk edits) regardless of plan.
 
 **Private media (R2):** bucket versioning off by default; enable
 **Object versioning** or scheduled `rclone sync` copies if you want
