@@ -50,6 +50,16 @@ urlpatterns = [
         name="procedure-versions",
     ),
     path(
+        "procedures/<uuid:pk>/post-op-report/",
+        views.ProcedurePostOpReportView.as_view(),
+        name="procedure-post-op-report",
+    ),
+    path(
+        "procedures/<uuid:pk>/post-op-report/pdf/",
+        views.ProcedurePostOpReportPdfView.as_view(),
+        name="procedure-post-op-report-pdf",
+    ),
+    path(
         "procedures/<uuid:pk>/attachments/",
         views.ProcedureAttachmentsView.as_view(),
         name="procedure-attachments",

@@ -2,16 +2,17 @@ from __future__ import annotations
 
 import uuid as uuid_lib
 
-from django.db import IntegrityError
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import IntegrityError, transaction
 from django.db.models import QuerySet
-from django.http import FileResponse
+from django.http import FileResponse, HttpResponse
 from rest_framework import exceptions, generics, status, views
 from rest_framework.response import Response
 
 from apps.core.audit import record_audit
 from apps.core.models import AuditEvent
 
-from . import services, transcription
+from . import reporting, services, transcription
 from .models import (
     Attachment,
     PatientReference,
@@ -45,7 +46,9 @@ def _get_visible_procedure(request, pk) -> SurgicalProcedure:
     probing never discloses another institution's record existence.
     """
     procedure = (
-        services.visible_procedures(request.user).filter(pk=pk).select_related(
+        services.visible_procedures(request.user)
+        .filter(pk=pk)
+        .select_related(
             "institution", "department", "specialty", "patient_reference", "author"
         )
         .prefetch_related("participants__user")
@@ -116,7 +119,7 @@ class PatientReferenceDetailView(generics.RetrieveUpdateAPIView):
 # ── Surgical procedures ────────────────────────────────────────────────
 class ProcedureListCreateView(generics.ListCreateAPIView):
     serializer_class = SurgicalProcedureSerializer
-    search_fields = ["reference", "procedure_name", "indication"]
+    search_fields = ["reference", "procedure_name", "indication_preop"]
     ordering_fields = ["procedure_date", "created_at", "status", "reference"]
     ordering = ["-procedure_date", "-created_at"]
     filterset_fields = [
@@ -186,12 +189,15 @@ class ProcedureDetailView(generics.RetrieveUpdateAPIView):
 
     def perform_update(self, serializer):
         instance = serializer.instance
-        services.apply_content_edit(
-            instance,
-            actor=self.request.user,
-            validated_data=serializer.validated_data,
-            request=self.request,
-        )
+        # Content save and team replacement succeed or fail together.
+        with transaction.atomic():
+            services.apply_content_edit(
+                instance,
+                actor=self.request.user,
+                validated_data=serializer.validated_data,
+                request=self.request,
+                participants=serializer.participants_data,
+            )
 
 
 # ── Participants ───────────────────────────────────────────────────────
@@ -218,20 +224,27 @@ class ProcedureParticipantsView(views.APIView):
             data=request.data, context={"procedure": procedure}
         )
         serializer.is_valid(raise_exception=True)
-        user = serializer.validated_data["user"]
-        if services.is_marketplace_only(user):
-            raise exceptions.ValidationError(
-                {"user": "Marketplace accounts cannot participate in surgical records."}
-            )
-        if procedure.participants.filter(user=user).exists():
-            raise exceptions.ValidationError(
-                {"user": "This user is already a participant."}
-            )
+        # External people (no account) carry only external_name/title.
+        user = serializer.validated_data.get("user")
+        if user is not None:
+            if services.is_marketplace_only(user):
+                raise exceptions.ValidationError(
+                    {"user": "Marketplace accounts cannot participate in surgical records."}
+                )
+            if procedure.participants.filter(user=user).exists():
+                raise exceptions.ValidationError(
+                    {"user": "This user is already a participant."}
+                )
         try:
-            participant = serializer.save(procedure=procedure)
+            with transaction.atomic():
+                participant = serializer.save(procedure=procedure)
         except IntegrityError as exc:
             raise exceptions.ValidationError(
                 {"user": "This user is already a participant."}
+            ) from exc
+        except DjangoValidationError as exc:
+            raise exceptions.ValidationError(
+                getattr(exc, "message_dict", {"non_field_errors": list(exc.messages)})
             ) from exc
         record_audit(
             request=request,
@@ -239,7 +252,11 @@ class ProcedureParticipantsView(views.APIView):
             object_type="procedure_participant",
             object_pk=participant.pk,
             institution=procedure.institution,
-            metadata={"reference": procedure.reference, "role": participant.role},
+            metadata={
+                "reference": procedure.reference,
+                "role": participant.role,
+                "external": participant.user_id is None,
+            },
         )
         return Response(serializer.data, status=status.HTTP_201_CREATED)
 
@@ -332,6 +349,27 @@ class ProcedureVersionsView(views.APIView):
             procedure.note_versions.select_related("changed_by"), many=True
         )
         return Response(serializer.data)
+
+
+# ── Post-op report ─────────────────────────────────────────────────────
+class ProcedurePostOpReportView(views.APIView):
+    """Read the ten ordered post-operative report sections."""
+
+    def get(self, request, pk):
+        procedure = _get_visible_procedure(request, pk)
+        return Response(reporting.build_post_op_report(procedure))
+
+
+class ProcedurePostOpReportPdfView(views.APIView):
+    def get(self, request, pk):
+        procedure = _get_visible_procedure(request, pk)
+        content = reporting.render_post_op_report_pdf(procedure)
+        response = HttpResponse(content, content_type="application/pdf")
+        response["Content-Disposition"] = (
+            f'attachment; filename="post-op-report-{procedure.reference}.pdf"'
+        )
+        response["Cache-Control"] = "private, no-store"
+        return response
 
 
 # ── Attachments ────────────────────────────────────────────────────────

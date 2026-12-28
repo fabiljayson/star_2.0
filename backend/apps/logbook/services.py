@@ -16,6 +16,7 @@ from .models import (
     NOTE_SNAPSHOT_FIELDS,
     PatientReference,
     ProcedureNoteVersion,
+    ProcedureParticipant,
     ProcedureStatus,
     ReviewDecision,
     ReviewDecisionType,
@@ -231,8 +232,88 @@ ALLOWED_TRANSITIONS: dict[str, frozenset[str]] = {
 }
 
 
+def _participant_key(user_id, external_name: str, external_title: str, role: str):
+    return (
+        str(user_id) if user_id else "",
+        (external_name or "").strip(),
+        (external_title or "").strip(),
+        role or "",
+    )
+
+
+def _current_team_keys(procedure: SurgicalProcedure) -> list[tuple]:
+    if procedure.pk is None:
+        return []
+    return sorted(
+        _participant_key(p.user_id, p.external_name, p.external_title, p.role)
+        for p in procedure.participants.all()
+    )
+
+
+def _incoming_team_keys(participants_data: list[dict]) -> list[tuple]:
+    return sorted(
+        _participant_key(
+            getattr(data.get("user"), "pk", None),
+            data.get("external_name", ""),
+            data.get("external_title", ""),
+            data.get("role", ""),
+        )
+        for data in participants_data
+    )
+
+
 def _snapshot(procedure: SurgicalProcedure) -> dict:
-    return {field: getattr(procedure, field) for field in NOTE_SNAPSHOT_FIELDS}
+    snapshot = {field: getattr(procedure, field) for field in NOTE_SNAPSHOT_FIELDS}
+    snapshot["participants"] = [
+        {
+            "user": user_id or None,
+            "external_name": external_name,
+            "external_title": external_title,
+            "role": role,
+        }
+        for user_id, external_name, external_title, role in _current_team_keys(
+            procedure
+        )
+    ]
+    return snapshot
+
+
+def replace_participants(
+    procedure: SurgicalProcedure, participants_data: list[dict]
+) -> None:
+    """Replace a procedure's whole team with already-validated rows.
+
+    Must run inside a transaction: any invalid row raises and the caller's
+    atomic block rolls back the deletion together with the content save.
+    """
+    procedure.participants.all().delete()
+    seen_users: set = set()
+    for data in participants_data:
+        user = data.get("user")
+        if user is not None:
+            if user.pk in seen_users:
+                raise exceptions.ValidationError(
+                    {"participants": "A user can only appear once in the team."}
+                )
+            if is_marketplace_only(user):
+                raise exceptions.ValidationError(
+                    {
+                        "participants": (
+                            "Marketplace accounts cannot participate in surgical records."
+                        )
+                    }
+                )
+            seen_users.add(user.pk)
+        try:
+            ProcedureParticipant.objects.create(procedure=procedure, **data)
+        except DjangoValidationError as exc:
+            raise exceptions.ValidationError(
+                {
+                    "participants": getattr(
+                        exc, "message_dict", {"non_field_errors": list(exc.messages)}
+                    )
+                }
+            ) from exc
 
 
 def _create_version(
@@ -423,9 +504,15 @@ def apply_content_edit(
     actor,
     validated_data: dict,
     request=None,
+    participants: list[dict] | None = None,
 ) -> SurgicalProcedure:
     """Apply an author edit, snapshotting history and forcing re-review of
-    approved records instead of silently overwriting them."""
+    approved records instead of silently overwriting them.
+
+    ``participants`` (when not None) replaces the whole team in the same
+    transaction as the content save. A team-only change on an approved
+    record follows the same correction/re-review path as a content change.
+    """
     is_author = bool(
         actor and actor.is_authenticated and procedure.author_id == actor.pk
     )
@@ -444,6 +531,11 @@ def apply_content_edit(
         for field, value in validated_data.items()
         if getattr(procedure, field, None) != value
     ]
+    team_changed = participants is not None and (
+        _incoming_team_keys(participants) != _current_team_keys(procedure)
+    )
+    if team_changed:
+        changed.append("participants")
 
     if was_approved and changed:
         # Traceable correction: keep what was approved, then force re-review.
@@ -469,6 +561,17 @@ def apply_content_edit(
         ) from exc
     procedure.save()
 
+    if team_changed:
+        replace_participants(procedure, participants)
+
+    metadata = {
+        "reference": procedure.reference,
+        "fields": sorted(changed),
+        "version": procedure.version,
+    }
+    if team_changed:
+        metadata["participant_count"] = len(participants)
+
     record_audit(
         request=request,
         actor=actor,
@@ -480,11 +583,7 @@ def apply_content_edit(
         object_type="surgical_procedure",
         object_pk=procedure.pk,
         institution=procedure.institution,
-        metadata={
-            "reference": procedure.reference,
-            "fields": sorted(changed),
-            "version": procedure.version,
-        },
+        metadata=metadata,
     )
     return procedure
 

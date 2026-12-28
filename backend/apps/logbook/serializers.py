@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import transaction
 from rest_framework import serializers
 
 from apps.accounts.serializers import UserSummarySerializer
 
 from .models import (
+    AnaesthesiaType,
     Attachment,
     ParticipantRole,
     PatientReference,
@@ -49,25 +51,52 @@ class PatientReferenceSerializer(serializers.ModelSerializer):
 
 # ── Participants ───────────────────────────────────────────────────────
 class ProcedureParticipantSerializer(serializers.ModelSerializer):
+    user = serializers.PrimaryKeyRelatedField(
+        queryset=ProcedureParticipant._meta.get_field("user").related_model.objects.all(),
+        required=False,
+        allow_null=True,
+    )
     user_detail = UserSummarySerializer(source="user", read_only=True)
     role = serializers.ChoiceField(choices=ParticipantRole.choices)
 
     class Meta:
         model = ProcedureParticipant
-        fields = ["id", "user", "user_detail", "role", "created_at"]
+        fields = [
+            "id",
+            "user",
+            "user_detail",
+            "external_name",
+            "external_title",
+            "role",
+            "created_at",
+        ]
         read_only_fields = ["id", "created_at"]
 
-    def validate_user(self, value):
-        procedure = self.context.get("procedure")
-        if procedure is None:
-            return value
-        if value.pk == procedure.author_id:
+    def validate(self, attrs):
+        user = attrs.get("user")
+        external_name = (attrs.get("external_name") or "").strip()
+        if bool(user) == bool(external_name):
             raise serializers.ValidationError(
-                "The record author is tracked separately and is not a participant."
+                "Set exactly one of user or external_name for a participant."
             )
-        if not value.is_active:
-            raise serializers.ValidationError("This account is inactive.")
-        return value
+        if user is not None:
+            if not user.is_active:
+                raise serializers.ValidationError(
+                    {"user": "This account is inactive."}
+                )
+            procedure = self.context.get("procedure")
+            author_id = procedure.author_id if procedure is not None else None
+            if author_id is None:
+                request = self.context.get("request")
+                author = getattr(request, "user", None)
+                author_id = getattr(author, "pk", None)
+            if user.pk == author_id:
+                raise serializers.ValidationError(
+                    {"user": "The record author is tracked separately and is not a participant."}
+                )
+        attrs["external_name"] = external_name
+        attrs["external_title"] = (attrs.get("external_title") or "").strip()
+        return attrs
 
 
 # ── Attachments ────────────────────────────────────────────────────────
@@ -172,7 +201,7 @@ class SurgicalProcedureSerializer(serializers.ModelSerializer):
     )
     author_detail = UserSummarySerializer(source="author", read_only=True)
     flagged_by_detail = UserSummarySerializer(source="flagged_by", read_only=True)
-    participants = ProcedureParticipantSerializer(many=True, read_only=True)
+    participants = ProcedureParticipantSerializer(many=True, required=False)
     version = serializers.IntegerField(read_only=True)
 
     class Meta:
@@ -195,7 +224,12 @@ class SurgicalProcedureSerializer(serializers.ModelSerializer):
             "operating_room",
             "preoperative_diagnosis",
             "procedure_performed",
-            "indication",
+            "indication_preop",
+            "indication_postop",
+            "operative_findings",
+            "steps_performed",
+            "anaesthesia_type",
+            "anaesthesia_type_other",
             "summary",
             "complications",
             "postoperative",
@@ -224,7 +258,6 @@ class SurgicalProcedureSerializer(serializers.ModelSerializer):
             "status",
             "author",
             "author_detail",
-            "participants",
             "version",
             "is_flagged",
             "flag_reason",
@@ -246,9 +279,24 @@ class SurgicalProcedureSerializer(serializers.ModelSerializer):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self.participants_provided = False
+        self._participants_data = []
         if self.instance is not None:
             # The institution scope of a record never changes after creation.
             self.fields["institution"].read_only = True
+
+    @property
+    def participants_data(self) -> list[dict] | None:
+        """The submitted team, or None when the nested field was omitted."""
+        return self._participants_data if self.participants_provided else None
+
+    def sync_participants(self, procedure: SurgicalProcedure) -> None:
+        """Replace a procedure's team when the nested field was submitted."""
+        if not self.participants_provided:
+            return
+        from .services import replace_participants
+
+        replace_participants(procedure, self._participants_data)
 
     def validate_patient_reference(self, value):
         if value is None:
@@ -291,10 +339,34 @@ class SurgicalProcedureSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError(
                     {"institution": "This institution is inactive."}
                 )
+        anaesthesia_type = attrs.get(
+            "anaesthesia_type", getattr(instance, "anaesthesia_type", "")
+        )
+        anaesthesia_other = attrs.get(
+            "anaesthesia_type_other",
+            getattr(instance, "anaesthesia_type_other", ""),
+        )
+        if (
+            anaesthesia_type == AnaesthesiaType.OTHER
+            and not (anaesthesia_other or "").strip()
+        ):
+            raise serializers.ValidationError(
+                {
+                    "anaesthesia_type_other": (
+                        "Describe the anaesthesia type when 'other' is selected."
+                    )
+                }
+            )
+        if "participants" in attrs:
+            self.participants_provided = True
+            self._participants_data = attrs.pop("participants")
         return attrs
 
+    @transaction.atomic
     def create(self, validated_data):
         try:
-            return super().create(validated_data)
+            procedure = super().create(validated_data)
         except DjangoValidationError as exc:
             raise serializers.ValidationError(_django_validation_message(exc)) from exc
+        self.sync_participants(procedure)
+        return procedure

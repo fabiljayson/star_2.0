@@ -292,26 +292,28 @@ export function OrderDetailPage() {
 
       <div className="account-grid">
         <Card title="Items">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>Product</th>
-                <th className="num">Qty</th>
-                <th className="num">Unit</th>
-                <th className="num">Total</th>
-              </tr>
-            </thead>
-            <tbody>
-              {order.items.map((item) => (
-                <tr key={item.id}>
-                  <td>{item.product_name}</td>
-                  <td className="num">{item.quantity}</td>
-                  <td className="num">{formatMoney(item.unit_price, order.currency)}</td>
-                  <td className="num">{formatMoney(item.line_total, order.currency)}</td>
+          <div className="data-table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Product</th>
+                  <th className="num">Qty</th>
+                  <th className="num">Unit</th>
+                  <th className="num">Total</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {order.items.map((item) => (
+                  <tr key={item.id}>
+                    <td>{item.product_name}</td>
+                    <td className="num">{item.quantity}</td>
+                    <td className="num">{formatMoney(item.unit_price, order.currency)}</td>
+                    <td className="num">{formatMoney(item.line_total, order.currency)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
           <div className="order-summary">
             <span>Total</span>
             <span>{formatMoney(order.total, order.currency)}</span>

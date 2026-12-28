@@ -1,4 +1,4 @@
-﻿export type RoleAssignment = {
+export type RoleAssignment = {
   id: string
   role: string
   institution: string | null
@@ -46,7 +46,7 @@ export type RegisterResponse = {
 
 export type MessageResponse = { message: string }
 
-// â”€â”€ Pagination â”€â”€
+// ── Pagination ──
 export type Page<T> = {
   count: number
   next: string | null
@@ -54,7 +54,7 @@ export type Page<T> = {
   results: T[]
 }
 
-// â”€â”€ Organizations â”€â”€
+// ── Organizations ──
 export type Institution = {
   id: string
   name: string
@@ -140,7 +140,7 @@ export type PatientReference = {
   is_active: boolean
 }
 
-// â”€â”€ Logbook â”€â”€
+// ── Logbook ──
 export type ProcedureStatusValue =
   | 'draft'
   | 'submitted'
@@ -149,14 +149,53 @@ export type ProcedureStatusValue =
   | 'returned'
   | 'archived'
 
-export type ParticipantRoleValue = 'primary_operator' | 'assistant' | 'observer'
+export type ParticipantRoleValue =
+  | 'primary_operator'
+  | 'assistant'
+  | 'observer'
+  | 'anaesthetist'
+  | 'anaesthesia_nurse'
+
+export type AnaesthesiaTypeValue =
+  | ''
+  | 'general'
+  | 'spinal'
+  | 'epidural'
+  | 'regional_block'
+  | 'local'
+  | 'sedation'
+  | 'combined'
+  | 'other'
 
 export type ProcedureParticipant = {
   id: string
-  user: string
-  user_detail: UserSummary
+  /** null for staff outside STAR (external_name/external_title are set instead). */
+  user: string | null
+  user_detail: UserSummary | null
+  external_name: string
+  external_title: string
   role: ParticipantRoleValue
   created_at: string
+}
+
+/** One team row as written through the nested `participants` field. */
+export type ParticipantWrite =
+  | { user: string; role: ParticipantRoleValue }
+  | { external_name: string; external_title: string; role: ParticipantRoleValue }
+
+export type PostOpReportSection = {
+  key: string
+  label_fr: string
+  label_en: string
+  value: string
+}
+
+export type PostOpReport = {
+  procedure_id: string
+  reference: string
+  status: ProcedureStatusValue
+  version: number
+  sections: PostOpReportSection[]
 }
 
 export type SurgicalProcedure = {
@@ -177,7 +216,12 @@ export type SurgicalProcedure = {
   operating_room: string
   preoperative_diagnosis: string
   procedure_performed: string
-  indication: string
+  indication_preop: string
+  indication_postop: string
+  operative_findings: string
+  steps_performed: string
+  anaesthesia_type: AnaesthesiaTypeValue
+  anaesthesia_type_other: string
   summary: string
   complications: string
   postoperative: string
@@ -250,14 +294,15 @@ export type ProcedureCreatePayload = {
   operating_room?: string
   preoperative_diagnosis?: string
   procedure_performed?: string
-  indication?: string
+  indication_preop?: string
+  indication_postop?: string
   summary?: string
   complications?: string
   postoperative?: string
   training_objectives?: string
 }
 
-// â”€â”€ Reports â”€â”€
+// ── Reports ──
 export type ReportStatusValue = 'pending' | 'running' | 'succeeded' | 'failed'
 
 export type ReportJob = {
@@ -277,7 +322,7 @@ export type ReportJob = {
   created_at: string
 }
 
-// â”€â”€ Marketplace â”€â”€
+// ── Marketplace ──
 export type ProductCategory = {
   id: string
   name: string
@@ -443,7 +488,7 @@ export type SupplierProfileValue = {
   created_at?: string
 }
 
-// â”€â”€ Seller subscription (M8) â”€â”€
+// ── Seller subscription (M8) ──
 export type SubscriptionPlanValue = 'monthly' | 'semiannual' | 'annual'
 
 export type SubscriptionPlanOption = {
@@ -500,7 +545,7 @@ export type SubscriptionPayment = {
   created_at: string
 }
 
-// â”€â”€ Training â”€â”€
+// ── Training ──
 export type PlacementStatusValue = 'active' | 'completed' | 'cancelled'
 
 export type TrainingPlacement = {
@@ -599,7 +644,7 @@ export type ExaminerAssignment = {
   created_at: string
 }
 
-// â”€â”€ Notifications â”€â”€
+// ── Notifications ──
 export type NotificationCategoryValue =
   | 'record_submitted'
   | 'review_assigned'
@@ -636,7 +681,7 @@ export type NotificationPreference = {
   email: boolean
 }
 
-// â”€â”€ Placement progress â”€â”€
+// ── Placement progress ──
 export type PlacementProgress = {
   placement_id: string
   procedures_performed: number
@@ -649,7 +694,7 @@ export type PlacementProgress = {
   placement_completion: number
 }
 
-// â”€â”€ Policies & Legal Center (Milestone 9) â”€â”€
+// ── Policies & Legal Center (Milestone 9) ──
 export type PolicyLanguage = 'en' | 'fr'
 
 export type PolicyPublishedVersion = {

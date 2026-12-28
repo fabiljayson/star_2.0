@@ -1683,8 +1683,8 @@ img.brand__mark {
 }
 
 .qty-input {
-  min-height: 36px;
-  width: 76px;
+  min-height: 44px;
+  width: 84px;
   padding: 4px var(--space-sm);
 }
 
@@ -1848,6 +1848,7 @@ img.brand__mark {
 }
 .toggle__label {
   user-select: none;
+  position: relative;
 }
 
 /* ── Workspaces: dashboard, tabs, admin tables ── */
@@ -1944,7 +1945,7 @@ img.brand__mark {
   padding: var(--space-sm) var(--space-lg);
   border-radius: var(--radius-pill);
   cursor: pointer;
-  min-height: 40px;
+  min-height: 44px;
   transition:
     background var(--motion-fast) ease,
     color var(--motion-fast) ease;
@@ -2201,6 +2202,24 @@ img.brand__mark {
   gap: var(--space-sm);
 }
 
+/* ── Narrow phones (≤480px) ── */
+@media (max-width: 480px) {
+  /* Topbar: keep avatar + name, drop the role line to stop the row crowding */
+  .user-chip__role {
+    display: none;
+  }
+
+  /* Auth screens: reclaim vertical space for short viewports */
+  .auth-card {
+    padding: var(--space-lg);
+  }
+
+  /* Definition lists: stack label above value instead of a squeezed two-column grid */
+  .definition-list {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* ── Printable policy text ── */
 @media print {
   .app-topbar,
@@ -2246,3 +2265,237 @@ img.brand__mark {
 .analytics-chart__seg.is-normal { background: #21b5c4; }
 .analytics-chart__seg.is-flagged { background: #e3a11a; border-radius: 6px; }
 .analytics-chart__label { font-size: 11px; color: var(--color-text-inverse-muted); white-space: nowrap; }
+/* ── Post-operative report: form fields, team editor, report page ── */
+.prewrap {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.post-op-fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+}
+
+.field__control--long {
+  resize: vertical;
+  min-height: 96px;
+  line-height: 1.5;
+}
+
+.team-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
+.team-editor__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
+.team-member {
+  margin: 0;
+  min-width: 0;
+  padding: var(--space-md) var(--space-lg) var(--space-lg);
+  border: 1px solid var(--color-border-soft);
+  border-radius: var(--radius-md);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
+.team-member[aria-invalid='true'] {
+  border-color: var(--color-danger);
+}
+
+.team-member__legend {
+  padding: 0 var(--space-sm);
+  font-weight: var(--font-weight-bold);
+  font-size: 14px;
+}
+
+.team-member__kind {
+  display: inline-flex;
+  align-self: flex-start;
+  border: 1px solid var(--color-border-soft);
+  border-radius: var(--radius-pill);
+  overflow: hidden;
+}
+
+.segmented {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 var(--space-lg);
+  font-size: 14px;
+  font-weight: var(--font-weight-bold);
+  cursor: pointer;
+  user-select: none;
+  position: relative;
+}
+
+.segmented input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.segmented.is-active {
+  background: rgba(0, 173, 181, 0.16);
+  color: #0f7f85;
+}
+
+.segmented:has(input:disabled) {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.segmented:has(input:focus-visible) {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}
+
+.team-member__picked {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  flex-wrap: wrap;
+  min-height: 44px;
+}
+
+.team-member__results {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--color-border-soft);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.team-member__result {
+  width: 100%;
+  min-height: 48px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: var(--space-sm) var(--space-md);
+  border: 0;
+  border-bottom: 1px solid var(--color-border-soft);
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.team-member__results li:last-child .team-member__result {
+  border-bottom: 0;
+}
+
+.team-member__result:hover,
+.team-member__result:focus-visible {
+  background: rgba(0, 173, 181, 0.1);
+}
+
+.team-member__actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.post-op-report__sections {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
+.post-op-section .card__body {
+  gap: var(--space-sm);
+}
+
+.post-op-section__title {
+  font-size: 17px;
+  margin: 0;
+}
+
+.post-op-section__number {
+  color: var(--color-text-muted);
+}
+
+.post-op-section__subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: var(--color-text-muted);
+  font-style: italic;
+}
+
+.post-op-section__value {
+  margin: 0;
+  line-height: 1.55;
+}
+
+/* Phones: full-width touch targets, no iOS input zoom, tighter cards. */
+@media (max-width: 560px) {
+  .form .field__control,
+  .team-editor .field__control {
+    font-size: 16px;
+  }
+
+  .form-actions,
+  .post-op-report__actions,
+  .detail-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .form-actions > .btn,
+  .post-op-report__actions > .btn,
+  .detail-actions > .btn,
+  .team-editor__add {
+    width: 100%;
+  }
+
+  .team-member__kind {
+    align-self: stretch;
+  }
+
+  .segmented {
+    flex: 1;
+    justify-content: center;
+  }
+
+  .team-member {
+    padding: var(--space-sm) var(--space-md) var(--space-md);
+  }
+
+  .team-member__actions .btn {
+    width: 100%;
+    min-height: 44px;
+  }
+
+  .form .card__body,
+  .post-op-report .card__body {
+    padding: var(--space-lg) var(--space-md);
+  }
+}
+
+@media print {
+  .post-op-report__actions,
+  .page__backlink {
+    display: none !important;
+  }
+
+  .post-op-section {
+    break-inside: avoid;
+    box-shadow: none;
+  }
+}

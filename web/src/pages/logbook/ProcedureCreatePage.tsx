@@ -1,12 +1,24 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { useAuth } from '../../auth/context'
 import { Button } from '../../components/Button'
 import { Card } from '../../components/Card'
 import { ErrorState } from '../../components/ErrorState'
 import { TextField } from '../../components/TextField'
 import { ApiError, apiFetch } from '../../lib/api'
 import { todayIsoDate } from '../../lib/format'
+import {
+  canSearchUserDirectory,
+  EMPTY_POST_OP,
+  fieldErrorsFrom,
+  postOpPayload,
+  teamPayload,
+  validatePostOp,
+  validateTeam,
+  type PostOpFormValues,
+  type TeamMemberDraft,
+} from '../../lib/postOp'
 import type {
   Department,
   Institution,
@@ -15,6 +27,8 @@ import type {
   Specialty,
   SurgicalProcedure,
 } from '../../lib/types'
+import { PostOpFields } from './PostOpFields'
+import { TeamEditor } from './TeamEditor'
 
 const CATEGORIES = ['elective', 'emergency', 'trauma', 'diagnostic', 'other'] as const
 
@@ -22,6 +36,7 @@ type FieldErrors = Record<string, string>
 
 export function ProcedureCreatePage() {
   const navigate = useNavigate()
+  const { user } = useAuth()
   const queryClient = useQueryClient()
 
   const institutionsQuery = useQuery({
@@ -42,11 +57,11 @@ export function ProcedureCreatePage() {
   const [procedureName, setProcedureName] = useState('')
   const [operatingRoom, setOperatingRoom] = useState('')
   const [preoperativeDiagnosis, setPreoperativeDiagnosis] = useState('')
-  const [procedurePerformed, setProcedurePerformed] = useState('')
-  const [indication, setIndication] = useState('')
+  const [postOp, setPostOp] = useState<PostOpFormValues>(EMPTY_POST_OP)
+  const [team, setTeam] = useState<TeamMemberDraft[]>([])
+  const [teamErrors, setTeamErrors] = useState<Record<string, string>>({})
   const [summary, setSummary] = useState('')
   const [complications, setComplications] = useState('')
-  const [postoperative, setPostoperative] = useState('')
   const [trainingObjectives, setTrainingObjectives] = useState('')
   const [errors, setErrors] = useState<FieldErrors>({})
   const [formError, setFormError] = useState<string | null>(null)
@@ -70,13 +85,9 @@ export function ProcedureCreatePage() {
     },
     onError: (error) => {
       if (error instanceof ApiError && typeof error.details === 'object' && error.details) {
-        const details = error.details as Record<string, unknown>
-        const mapped: FieldErrors = {}
-        for (const [key, value] of Object.entries(details)) {
-          mapped[key] = Array.isArray(value) ? String(value[0]) : String(value)
-        }
+        const mapped: FieldErrors = fieldErrorsFrom(error.details)
         setErrors(mapped)
-        const general = mapped.non_field_errors
+        const general = mapped.non_field_errors ?? mapped.participants
         setFormError(general ?? (Object.keys(mapped).length === 0 ? error.message : null))
       } else {
         setFormError(error instanceof Error ? error.message : 'Could not create the record.')
@@ -91,8 +102,14 @@ export function ProcedureCreatePage() {
     if (!institution) next.institution = 'Choose an institution.'
     if (!procedureDate) next.procedure_date = 'The procedure date is required.'
     if (!procedureName.trim()) next.procedure_name = 'The procedure name is required.'
+    Object.assign(next, validatePostOp(postOp))
+    const nextTeamErrors = validateTeam(team)
     setErrors(next)
-    if (Object.keys(next).length > 0) return
+    setTeamErrors(nextTeamErrors)
+    if (Object.keys(next).length > 0 || Object.keys(nextTeamErrors).length > 0) {
+      setFormError('Check the highlighted fields.')
+      return
+    }
 
     const payload: Record<string, unknown> = {
       institution,
@@ -101,13 +118,12 @@ export function ProcedureCreatePage() {
       procedure_name: procedureName.trim(),
       operating_room: operatingRoom,
       preoperative_diagnosis: preoperativeDiagnosis,
-      procedure_performed: procedurePerformed,
-      indication,
+      ...postOpPayload(postOp),
       summary,
       complications,
-      postoperative,
       training_objectives: trainingObjectives,
     }
+    if (team.length > 0) payload.participants = teamPayload(team)
     if (department) payload.department = department
     if (specialty) payload.specialty = specialty
     if (patientReference) payload.patient_reference = patientReference
@@ -282,24 +298,6 @@ export function ProcedureCreatePage() {
             />
           </label>
           <label className="field">
-            <span className="field__label">Procedure performed</span>
-            <textarea
-              className="field__control"
-              rows={3}
-              value={procedurePerformed}
-              onChange={(event) => setProcedurePerformed(event.target.value)}
-            />
-          </label>
-          <label className="field">
-            <span className="field__label">Indication</span>
-            <textarea
-              className="field__control"
-              rows={3}
-              value={indication}
-              onChange={(event) => setIndication(event.target.value)}
-            />
-          </label>
-          <label className="field">
             <span className="field__label">Operative summary</span>
             <textarea
               className="field__control"
@@ -308,26 +306,15 @@ export function ProcedureCreatePage() {
               onChange={(event) => setSummary(event.target.value)}
             />
           </label>
-          <div className="form-grid">
-            <label className="field">
-              <span className="field__label">Complications</span>
-              <textarea
-                className="field__control"
-                rows={3}
-                value={complications}
-                onChange={(event) => setComplications(event.target.value)}
-              />
-            </label>
-            <label className="field">
-              <span className="field__label">Postoperative course</span>
-              <textarea
-                className="field__control"
-                rows={3}
-                value={postoperative}
-                onChange={(event) => setPostoperative(event.target.value)}
-              />
-            </label>
-          </div>
+          <label className="field">
+            <span className="field__label">Complications</span>
+            <textarea
+              className="field__control"
+              rows={3}
+              value={complications}
+              onChange={(event) => setComplications(event.target.value)}
+            />
+          </label>
           <label className="field">
             <span className="field__label">Training objectives</span>
             <textarea
@@ -339,7 +326,24 @@ export function ProcedureCreatePage() {
           </label>
         </Card>
 
-        <div className="badge-row">
+        <Card title="Post-operative report">
+          <PostOpFields values={postOp} errors={errors} onChange={setPostOp} />
+        </Card>
+
+        <Card title="Operating team">
+          <TeamEditor
+            value={team}
+            errors={teamErrors}
+            onChange={(next) => {
+              setTeam(next)
+              setTeamErrors({})
+            }}
+            canSearchUsers={canSearchUserDirectory(user)}
+            authorId={user?.id}
+          />
+        </Card>
+
+        <div className="badge-row form-actions">
           <Button type="submit" loading={createMutation.isPending}>
             Create draft
           </Button>

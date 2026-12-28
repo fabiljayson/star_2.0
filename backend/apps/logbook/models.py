@@ -3,6 +3,7 @@ import secrets
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
+from django.db.models import Q
 from django.utils import timezone
 
 from apps.core.models import TimeStampedModel, UUIDModel
@@ -16,7 +17,12 @@ NOTE_SNAPSHOT_FIELDS = (
     "operating_room",
     "preoperative_diagnosis",
     "procedure_performed",
-    "indication",
+    "indication_preop",
+    "indication_postop",
+    "operative_findings",
+    "steps_performed",
+    "anaesthesia_type",
+    "anaesthesia_type_other",
     "summary",
     "complications",
     "postoperative",
@@ -39,6 +45,19 @@ class ParticipantRole(models.TextChoices):
     PRIMARY_OPERATOR = "primary_operator", "Primary operator"
     ASSISTANT = "assistant", "Assistant"
     OBSERVER = "observer", "Observer"
+    ANAESTHETIST = "anaesthetist", "Anaesthetist"
+    ANAESTHESIA_NURSE = "anaesthesia_nurse", "Anaesthesia nurse"
+
+
+class AnaesthesiaType(models.TextChoices):
+    GENERAL = "general", "General anaesthesia"
+    SPINAL = "spinal", "Spinal anaesthesia"
+    EPIDURAL = "epidural", "Epidural anaesthesia"
+    REGIONAL_BLOCK = "regional_block", "Regional block"
+    LOCAL = "local", "Local anaesthesia"
+    SEDATION = "sedation", "Sedation"
+    COMBINED = "combined", "Combined anaesthesia"
+    OTHER = "other", "Other"
 
 
 class ReviewDecisionType(models.TextChoices):
@@ -158,7 +177,14 @@ class SurgicalProcedure(UUIDModel, TimeStampedModel):
     operating_room = models.CharField(max_length=120, blank=True)
     preoperative_diagnosis = models.TextField(blank=True)
     procedure_performed = models.TextField(blank=True)
-    indication = models.TextField(blank=True)
+    indication_preop = models.TextField(blank=True)
+    indication_postop = models.TextField(blank=True)
+    operative_findings = models.TextField(blank=True)
+    steps_performed = models.TextField(blank=True)
+    anaesthesia_type = models.CharField(
+        max_length=20, choices=AnaesthesiaType.choices, blank=True
+    )
+    anaesthesia_type_other = models.CharField(max_length=120, blank=True)
     summary = models.TextField(blank=True)
     complications = models.TextField(blank=True)
     postoperative = models.TextField(blank=True)
@@ -211,6 +237,17 @@ class SurgicalProcedure(UUIDModel, TimeStampedModel):
                         )
                     }
                 )
+        if (
+            self.anaesthesia_type == AnaesthesiaType.OTHER
+            and not self.anaesthesia_type_other.strip()
+        ):
+            raise ValidationError(
+                {
+                    "anaesthesia_type_other": (
+                        "Describe the anaesthesia type when 'other' is selected."
+                    )
+                }
+            )
 
     def save(self, *args, **kwargs):
         self.full_clean()
@@ -233,8 +270,14 @@ class ProcedureParticipant(UUIDModel, TimeStampedModel):
         SurgicalProcedure, on_delete=models.CASCADE, related_name="participants"
     )
     user = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="procedure_participations"
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="procedure_participations",
     )
+    external_name = models.CharField(max_length=150, blank=True)
+    external_title = models.CharField(max_length=150, blank=True)
     role = models.CharField(max_length=32, choices=ParticipantRole.choices)
 
     class Meta:
@@ -243,7 +286,9 @@ class ProcedureParticipant(UUIDModel, TimeStampedModel):
         verbose_name_plural = "procedure participants"
         constraints = [
             models.UniqueConstraint(
-                fields=["procedure", "user"], name="uniq_participant_per_procedure"
+                fields=["procedure", "user"],
+                condition=Q(user__isnull=False),
+                name="uniq_participant_per_procedure",
             ),
         ]
         indexes = [
@@ -252,6 +297,11 @@ class ProcedureParticipant(UUIDModel, TimeStampedModel):
 
     def clean(self):
         super().clean()
+        has_external_name = bool(self.external_name.strip())
+        if bool(self.user_id) == has_external_name:
+            raise ValidationError(
+                "Set exactly one of user or external_name for a participant."
+            )
         if self.procedure_id and self.user_id:
             if self.user_id == self.procedure.author_id:
                 raise ValidationError(
@@ -263,7 +313,8 @@ class ProcedureParticipant(UUIDModel, TimeStampedModel):
         super().save(*args, **kwargs)
 
     def __str__(self):
-        return f"{self.user.email} · {self.role} · {self.procedure.reference}"
+        identity = self.user.email if self.user_id else self.external_name
+        return f"{identity} · {self.role} · {self.procedure.reference}"
 
 
 class ProcedureNoteVersion(UUIDModel, TimeStampedModel):

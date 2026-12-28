@@ -489,7 +489,7 @@ class Command(BaseCommand):
                     procedure_date=proc_date,
                     category=RNG.choice(["elective", "emergency", "trauma", "diagnostic"]),
                     procedure_name=RNG.choice(names),
-                    indication=RNG.choice(INDICATIONS),
+                    indication_preop=RNG.choice(INDICATIONS),
                     summary=RNG.choice(SUMMARIES),
                     complications=RNG.choice(COMPLICATIONS),
                     postoperative=RNG.choice(POSTOP),

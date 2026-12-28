@@ -349,7 +349,7 @@ class Command(BaseCommand):
                 procedure_date=date,
                 procedure_name=name,
                 category="elective",
-                indication="DEMOGRAPHIC-FREE synthetic indication text.",
+                indication_preop="DEMOGRAPHIC-FREE synthetic indication text.",
                 summary="Synthetic operative summary used for demonstration only.",
                 postoperative="Synthetic recovery notes for demo purposes.",
             )
