@@ -316,6 +316,34 @@ def replace_participants(
             ) from exc
 
 
+def correct_approved_record(
+    procedure: SurgicalProcedure, *, actor, change_summary: str
+) -> bool:
+    """Snapshot an approved record and send it back for review.
+
+    Keeps what was approved as a CORRECTION note version, bumps the record
+    version and returns it to SUBMITTED. Returns False when the record is
+    not approved. Must run before the mutation it documents, inside the
+    caller's transaction.
+    """
+    if procedure.status != ProcedureStatus.APPROVED:
+        return False
+    _create_version(
+        procedure,
+        change_kind=VersionChangeKind.CORRECTION,
+        changed_by=actor,
+        change_summary=change_summary,
+    )
+    procedure.version += 1
+    procedure.status = ProcedureStatus.SUBMITTED
+    procedure.submitted_at = timezone.now()
+    procedure.approved_at = None
+    procedure.save(
+        update_fields=["version", "status", "submitted_at", "approved_at", "updated_at"]
+    )
+    return True
+
+
 def _create_version(
     procedure: SurgicalProcedure,
     *,
@@ -539,17 +567,11 @@ def apply_content_edit(
 
     if was_approved and changed:
         # Traceable correction: keep what was approved, then force re-review.
-        _create_version(
+        correct_approved_record(
             procedure,
-            change_kind=VersionChangeKind.CORRECTION,
-            changed_by=actor,
+            actor=actor,
             change_summary="Content modified after approval",
         )
-        procedure.version += 1
-        procedure.status = ProcedureStatus.SUBMITTED
-        procedure.submitted_at = timezone.now()
-        procedure.approved_at = None
-        procedure.save(update_fields=["version", "status", "submitted_at", "approved_at", "updated_at"])
 
     for field, value in validated_data.items():
         setattr(procedure, field, value)

@@ -297,9 +297,13 @@ describe('ProcedureDetailPage', () => {
     expect(first.operative_findings).toBe('Gangrenous gallbladder')
     expect(first).not.toHaveProperty('participants')
 
-    // Second save: add an anaesthesia nurse -> whole team sent.
+    // Second save: add an anaesthesia nurse -> whole team sent. The surgeon
+    // is a member of the record's institution, so new rows start as STAR
+    // users; switch this one to an external person first.
     await user.click(await screen.findByRole('button', { name: 'Edit record' }))
     await user.click(screen.getByRole('button', { name: '+ Add team member' }))
+    const externalRadios = screen.getAllByRole('radio', { name: 'External' })
+    await user.click(externalRadios[externalRadios.length - 1])
     await user.type(screen.getByLabelText('Team member 2 full name'), 'Nurse Awa')
     await user.selectOptions(screen.getByLabelText('Team member 2 role'), 'anaesthesia_nurse')
     await user.click(screen.getByRole('button', { name: 'Save changes' }))

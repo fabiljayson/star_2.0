@@ -9,7 +9,7 @@ import { TextField } from '../../components/TextField'
 import { ApiError, apiFetch } from '../../lib/api'
 import { todayIsoDate } from '../../lib/format'
 import {
-  canSearchUserDirectory,
+  canSearchColleagues,
   EMPTY_POST_OP,
   fieldErrorsFrom,
   postOpPayload,
@@ -338,7 +338,8 @@ export function ProcedureCreatePage() {
               setTeam(next)
               setTeamErrors({})
             }}
-            canSearchUsers={canSearchUserDirectory(user)}
+            canSearchUsers={canSearchColleagues(user, institution)}
+            institutionId={institution || null}
             authorId={user?.id}
           />
         </Card>

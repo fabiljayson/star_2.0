@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   anaesthesiaLabel,
-  canSearchUserDirectory,
+  canSearchColleagues,
   emptyMember,
   fieldErrorsFrom,
   postOpPayload,
@@ -69,10 +69,23 @@ describe('post-op helpers', () => {
     ).toEqual({ participants: 'Required.', title: 'Too long.' })
   })
 
-  it('only offers directory search to institution and platform admins', () => {
-    const role = (r: string) => ({ role: r, is_active: true })
-    expect(canSearchUserDirectory({ is_platform_admin: false, roles: [role('trainee')] })).toBe(false)
-    expect(canSearchUserDirectory({ is_platform_admin: false, roles: [role('institution_admin')] })).toBe(true)
-    expect(canSearchUserDirectory({ is_platform_admin: true, roles: [] })).toBe(true)
+  it('offers colleague search to any active member of the record institution', () => {
+    const member = (institution: string | null, is_active = true) => ({
+      institution,
+      is_active,
+    })
+    const surgeon = {
+      is_platform_admin: false,
+      roles: [member('inst-1')],
+    }
+    expect(canSearchColleagues(surgeon, 'inst-1')).toBe(true)
+    // A role at a different institution does not unlock this record's team search.
+    expect(canSearchColleagues(surgeon, 'inst-2')).toBe(false)
+    expect(canSearchColleagues(surgeon, null)).toBe(false)
+    expect(
+      canSearchColleagues({ is_platform_admin: false, roles: [member('inst-1', false)] }, 'inst-1'),
+    ).toBe(false)
+    expect(canSearchColleagues({ is_platform_admin: true, roles: [] }, 'inst-9')).toBe(true)
+    expect(canSearchColleagues(null, 'inst-1')).toBe(false)
   })
 })

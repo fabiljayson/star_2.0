@@ -219,6 +219,85 @@ def test_team_only_change_on_approved_record_forces_rereview(
     assert "participants" in audit.metadata["fields"]
 
 
+def test_add_participant_on_approved_record_creates_correction(
+    client_factory, world
+):
+    procedure = world["procedure"]
+    procedure.status = ProcedureStatus.APPROVED
+    procedure.version = 3
+    procedure.save()
+    client = client_factory(world["author"])
+
+    response = client.post(
+        _participants_url(procedure),
+        {"external_name": "Dr Latecomer", "role": "assistant"},
+    )
+
+    assert response.status_code == 201, response.data
+    procedure.refresh_from_db()
+    assert procedure.status == ProcedureStatus.SUBMITTED
+    assert procedure.version == 4
+    assert procedure.approved_at is None
+
+    version = ProcedureNoteVersion.objects.get(
+        procedure=procedure, change_kind=VersionChangeKind.CORRECTION
+    )
+    # The snapshot keeps the team as it was approved (empty here).
+    assert version.snapshot["participants"] == []
+    assert procedure.participants.filter(external_name="Dr Latecomer").exists()
+
+
+def test_remove_participant_on_approved_record_creates_correction(
+    client_factory, world
+):
+    procedure = world["procedure"]
+    participant = ProcedureParticipantFactory(
+        procedure=procedure, user=None, external_name="Dr Departing", role="observer"
+    )
+    procedure.status = ProcedureStatus.APPROVED
+    procedure.save()
+    client = client_factory(world["author"])
+
+    response = client.delete(
+        f"{_participants_url(procedure)}{participant.pk}/"
+    )
+
+    assert response.status_code == 204
+    procedure.refresh_from_db()
+    assert procedure.status == ProcedureStatus.SUBMITTED
+    assert procedure.version == 2
+
+    version = ProcedureNoteVersion.objects.get(
+        procedure=procedure, change_kind=VersionChangeKind.CORRECTION
+    )
+    # The snapshot keeps the departing member as approved.
+    assert version.snapshot["participants"] == [
+        {
+            "user": None,
+            "external_name": "Dr Departing",
+            "external_title": "",
+            "role": "observer",
+        }
+    ]
+    assert not procedure.participants.exists()
+
+
+def test_participant_change_on_draft_record_keeps_version(client_factory, world):
+    procedure = world["procedure"]
+    client = client_factory(world["author"])
+
+    response = client.post(
+        _participants_url(procedure),
+        {"external_name": "Dr Early", "role": "assistant"},
+    )
+
+    assert response.status_code == 201, response.data
+    procedure.refresh_from_db()
+    assert procedure.status == ProcedureStatus.DRAFT
+    assert procedure.version == 1
+    assert not ProcedureNoteVersion.objects.filter(procedure=procedure).exists()
+
+
 def test_unchanged_team_on_approved_record_keeps_approval(client_factory, world):
     procedure = world["procedure"]
     member = UserFactory(email="team-same@example.test")

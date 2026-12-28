@@ -188,13 +188,20 @@ export function fieldErrorsFrom(details: unknown): Record<string, string> {
   return mapped
 }
 
-/** Mirrors backend `administered_institution_ids`: only these accounts may search /users/. */
-export function canSearchUserDirectory(
-  user: { is_platform_admin: boolean; roles: { role: string; is_active: boolean }[] } | null | undefined,
+/**
+ * Mirrors the backend colleague lookup (`/users/colleagues/`): any active
+ * member of the record's institution — and platform admins — may search it.
+ */
+export function canSearchColleagues(
+  user:
+    | { is_platform_admin: boolean; roles: { institution: string | null; is_active: boolean }[] }
+    | null
+    | undefined,
+  institutionId: string | null | undefined,
 ): boolean {
-  if (!user) return false
+  if (!user || !institutionId) return false
   return (
     user.is_platform_admin ||
-    user.roles.some((assignment) => assignment.is_active && assignment.role === 'institution_admin')
+    user.roles.some((assignment) => assignment.is_active && assignment.institution === institutionId)
   )
 }

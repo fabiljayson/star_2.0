@@ -10,8 +10,10 @@ type TeamEditorProps = {
   onChange: (next: TeamMemberDraft[]) => void
   /** Per-row errors keyed by TeamMemberDraft.key. */
   errors?: Record<string, string>
-  /** Whether the user directory (/users/) is available to this account. */
+  /** Whether colleague search (/users/colleagues/) is available for this institution. */
   canSearchUsers: boolean
+  /** Institution the record belongs to; scopes the colleague lookup. */
+  institutionId?: string | null
   /** The record author is tracked separately and never listed as a participant. */
   authorId?: string | null
 }
@@ -25,6 +27,7 @@ export function TeamEditor({
   onChange,
   errors = {},
   canSearchUsers,
+  institutionId,
   authorId,
 }: TeamEditorProps) {
   const update = (key: string, patch: Partial<TeamMemberDraft>): void =>
@@ -50,6 +53,7 @@ export function TeamEditor({
                 index={index}
                 error={errors[member.key]}
                 canSearchUsers={canSearchUsers}
+                institutionId={institutionId}
                 authorId={authorId}
                 takenUserIds={value
                   .filter((other) => other.key !== member.key && other.user)
@@ -74,6 +78,7 @@ type TeamMemberRowProps = {
   index: number
   error?: string
   canSearchUsers: boolean
+  institutionId?: string | null
   authorId?: string | null
   takenUserIds: string[]
   onChange: (patch: Partial<TeamMemberDraft>) => void
@@ -85,6 +90,7 @@ function TeamMemberRow({
   index,
   error,
   canSearchUsers,
+  institutionId,
   authorId,
   takenUserIds,
   onChange,
@@ -131,6 +137,7 @@ function TeamMemberRow({
             authorId={authorId}
             takenUserIds={takenUserIds}
             canSearchUsers={canSearchUsers}
+            institutionId={institutionId}
             onPick={(user) => onChange({ user })}
           />
         ) : (
@@ -199,16 +206,29 @@ type UserPickerProps = {
   authorId?: string | null
   takenUserIds: string[]
   canSearchUsers: boolean
+  institutionId?: string | null
   onPick: (user: TeamMemberDraft['user']) => void
 }
 
-function UserPicker({ member, number, authorId, takenUserIds, canSearchUsers, onPick }: UserPickerProps) {
+function UserPicker({
+  member,
+  number,
+  authorId,
+  takenUserIds,
+  canSearchUsers,
+  institutionId,
+  onPick,
+}: UserPickerProps) {
   const [search, setSearch] = useState('')
   const term = search.trim()
   const searchQuery = useQuery({
-    queryKey: ['users-search', term],
-    queryFn: () => apiFetch<Page<UserSummary>>(`/users/?search=${encodeURIComponent(term)}`),
-    enabled: canSearchUsers && member.user === null && term.length >= 2,
+    queryKey: ['colleagues-search', institutionId, term],
+    queryFn: () =>
+      apiFetch<Page<UserSummary>>(
+        `/users/colleagues/?institution=${encodeURIComponent(institutionId ?? '')}&search=${encodeURIComponent(term)}`,
+      ),
+    enabled:
+      canSearchUsers && member.user === null && term.length >= 2 && Boolean(institutionId),
   })
 
   if (member.user) {
@@ -228,10 +248,10 @@ function UserPicker({ member, number, authorId, takenUserIds, canSearchUsers, on
     )
   }
 
-  if (!canSearchUsers) {
+  if (!canSearchUsers || !institutionId) {
     return (
       <p className="field__hint">
-        The STAR directory is only searchable by institution administrators. Add this person as
+        Colleague search needs an active STAR role at this institution. Add this person as
         external instead.
       </p>
     )
