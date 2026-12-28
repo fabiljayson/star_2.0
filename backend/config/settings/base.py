@@ -122,6 +122,13 @@ def _database_from_url(url: str) -> dict:
             options[key] = query[key][0]
     if options:
         config["OPTIONS"] = options
+    # Neon's pooled endpoint (host contains "-pooler") runs PgBouncer in
+    # transaction mode, which breaks server-side cursors (QuerySet.iterator()
+    # and large result sets). Django's documented fix is to disable them.
+    # DB_DISABLE_SERVER_SIDE_CURSORS overrides the auto-detection.
+    pooled = "-pooler" in (parsed.hostname or "")
+    if env_bool("DB_DISABLE_SERVER_SIDE_CURSORS", pooled):
+        config["DISABLE_SERVER_SIDE_CURSORS"] = True
     return config
 
 

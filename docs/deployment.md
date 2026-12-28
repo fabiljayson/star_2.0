@@ -128,6 +128,7 @@ Docker secrets — never baked into the image). Full commented reference:
 | `DATABASE_URL` | Neon **pooled** URL + `?sslmode=require` — see §4 |
 | `MIGRATION_DATABASE_URL` | Neon **direct** URL + `?sslmode=require` — migrations only |
 | `DB_CONN_MAX_AGE` | `60` (default) — keep; Neon pooled endpoint absorbs reconnects |
+| `DB_DISABLE_SERVER_SIDE_CURSORS` | unset (auto) | Turned on automatically when `DATABASE_URL` is Neon's pooled (`-pooler`) host, because PgBouncer transaction mode breaks server-side cursors. Set `true`/`false` to override. |
 | `FRONTEND_URL` | `https://<DOMAIN>` — used in verification/reset emails |
 | `DEFAULT_FROM_EMAIL` / `EMAIL_*` | real SMTP relay — see env table in §11 checklist |
 | `REQUIRE_EMAIL_VERIFICATION` | `true` |
