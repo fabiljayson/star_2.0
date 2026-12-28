@@ -1,9 +1,10 @@
 # Security headers for the Cloudflare Pages deployment.
-# CSP note: connect-src allows any HTTPS origin because the API hostname is
-# fixed at build time via VITE_API_BASE; tighten to the exact
-# https://api.<domain> origin once the production domain is chosen.
+# CSP note: connect-src is 'self' by default (same-origin API, e.g. the
+# Vercel demo). web/scripts/write-pages-headers.mjs rewrites dist/_headers
+# after `vite build` to add the VITE_API_BASE origin when it is absolute —
+# no manual edit needed when the API domain changes.
 /*
   Strict-Transport-Security: max-age=31536000; includeSubDomains; preload
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
-  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob:; connect-src 'self' https:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
