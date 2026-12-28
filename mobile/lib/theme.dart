@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Design tokens mirroring DESIGN.md and web/src/styles/tokens.css.
 /// Noir Teal / Liquid Glass: dark canvas, translucent glass cards with a rim,
